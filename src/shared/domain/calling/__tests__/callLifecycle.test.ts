@@ -63,3 +63,10 @@ test("answered participants may end; ringing recipients may only decline", () =>
   assert.equal(canActorPerformCallAction(ringing, "alice", "end").allowed, false);
   assert.equal(canActorPerformCallAction(ringing, "alice", "decline").allowed, true);
 });
+
+test("answered group call allows notified members to join or answer", () => {
+  const answered = { ...ringing, status: "answered" as const };
+  assert.equal(canActorPerformCallAction(answered, "bob", "answer").allowed, true);
+  assert.equal(canActorPerformCallAction(answered, "bob", "join").allowed, true);
+  assert.equal(canActorPerformCallAction(answered, "outsider", "join").allowed, false);
+});

@@ -869,8 +869,14 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         ["call-answered", (data) => {
           const current = callRef.current;
           if (!current || eventCallId(data) !== current.callId) return;
-          stopAllAudio();
-          if (current.phase === "outgoing" || current.phase === "incoming") {
+          const isCaller = current.phase === "outgoing";
+          const answeredByMe = (data as any)?.answeredBy === currentUidRef.current;
+          const isGroup = !!current.isGroup;
+
+          // In a group call, only transition to answered if I am the caller or I answered.
+          // Other recipients remain in their incoming phase without being forced to auto-join.
+          if (isCaller || answeredByMe || !isGroup) {
+            stopAllAudio();
             // The authoritative call is answered. Stop ringback and the ring
             // timeout so a late LiveKit participant event cannot end it.
             if (ringTimeoutRef.current) clearTimeout(ringTimeoutRef.current);

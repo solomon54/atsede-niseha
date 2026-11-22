@@ -493,6 +493,14 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
           };
         }
         case "resume": {
+          if (
+            current &&
+            current.direction === "incoming" &&
+            current.status === "incoming" &&
+            response?.isJoined === false
+          ) {
+            return { accepted: true, kind: "ring" };
+          }
           if (response) await resumeAnswered(payload, response);
           return { accepted: !!response, kind: decision.kind };
         }

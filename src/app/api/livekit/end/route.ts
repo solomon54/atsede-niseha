@@ -4,8 +4,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/core/auth/requireSession";
 import {
   assertCallActorCanAct,
+  declineRecipientInCall,
   getCallRecord,
   isTerminalCallStatus,
+  leaveCallForActor,
   persistCallMessageUpdate,
   transitionCallToTerminal,
 } from "@/services/call-state";
@@ -63,8 +65,63 @@ export async function POST(req: NextRequest) {
     });
 
     const now = Date.now();
-    // Callers may cancel while ringing; recipients who end while ringing decline.
-    // Answered calls transition to ended.
+    const isGroup = !!existing.isGroup || (existing.notifiedRecipientIds?.length || 0) > 1;
+
+    // Handle recipient declining while ringing
+    if (existing.status === "ringing" && !isCaller) {
+      const declineRes = await declineRecipientInCall({
+        callId,
+        channelId,
+        actorUid: session.uid,
+        now,
+      });
+      console.info("[LiveKit End] ringing decline processed", {
+        callId,
+        channelId,
+        actorUid: session.uid,
+        status: declineRes.status,
+        allDeclined: declineRes.allDeclined,
+      });
+
+      if (!declineRes.allDeclined) {
+        return NextResponse.json({
+          success: true,
+          callId,
+          status: declineRes.status,
+          allDeclined: false,
+          selfDeclined: true,
+        });
+      }
+    }
+
+    // Handle recipient leaving an answered group call
+    if (existing.status === "answered" && !isCaller && isGroup) {
+      const leaveRes = await leaveCallForActor({
+        callId,
+        channelId,
+        actorUid: session.uid,
+        now,
+      });
+      console.info("[LiveKit End] recipient left answered group call", {
+        callId,
+        channelId,
+        actorUid: session.uid,
+        status: leaveRes.status,
+        allLeft: leaveRes.allLeft,
+      });
+
+      if (!leaveRes.allLeft) {
+        return NextResponse.json({
+          success: true,
+          callId,
+          status: leaveRes.status,
+          allLeft: false,
+          selfLeft: true,
+        });
+      }
+    }
+
+    // Full call termination (caller ending/cancelling, 1:1 call ending/declining, or last member leaving)
     const requested =
       existing.status === "ringing" && body.status === "missed"
         ? "missed"

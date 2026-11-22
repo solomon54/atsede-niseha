@@ -4,10 +4,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/core/auth/requireSession";
 import {
   assertCallActorCanAct,
+  declineRecipientInCall,
   getCallRecord,
   isTerminalCallStatus,
   persistCallMessageUpdate,
-  transitionCallToTerminal,
 } from "@/services/call-state";
 import { adminDb } from "@/services/firebase/admin";
 import { triggerCallEvent } from "@/services/pusher";
@@ -62,13 +62,32 @@ export async function POST(req: NextRequest) {
     });
 
     const now = Date.now();
-    const result = await transitionCallToTerminal({
+    const result = await declineRecipientInCall({
       callId,
       channelId,
       actorUid: session.uid,
-      to: "declined",
       now,
     });
+    console.info("[LiveKit Decline] decline processed", {
+      callId,
+      channelId,
+      actorUid: session.uid,
+      status: result.status,
+      allDeclined: result.allDeclined,
+      transitioned: result.transitioned,
+    });
+
+    if (!result.allDeclined) {
+      // In a group call, other recipients are still ringing. Do not broadcast terminal call-declined.
+      return NextResponse.json({
+        success: true,
+        callId,
+        status: result.status,
+        allDeclined: false,
+        selfDeclined: true,
+      });
+    }
+
     const call = result.call || (await getCallRecord(callId));
     if (!call || call.channelId !== channelId) {
       return NextResponse.json({ error: "Call not found" }, { status: 404 });
@@ -111,7 +130,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ success: true, callId, status: result.status });
+    return NextResponse.json({ success: true, callId, status: result.status, allDeclined: true });
   } catch (err: any) {
     if (err instanceof Error && err.message === "UNAUTHORIZED") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

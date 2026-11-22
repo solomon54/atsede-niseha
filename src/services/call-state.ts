@@ -46,6 +46,9 @@ export interface CallRecord {
   status: CallLifecycleStatus;
   startedAt: number;
   answeredAt?: number | null;
+  answeredBy?: string | null;
+  joinedUserIds?: string[];
+  declinedRecipientIds?: string[];
   endedAt?: number | null;
   durationSec?: number | null;
   isGroup: boolean;
@@ -377,16 +380,38 @@ export async function transitionCallToAnswered(args: {
       return { ok: true, status: call.status, call, transitioned: false };
     }
     if (call.status === "answered") {
+      const alreadyJoined = (call.joinedUserIds || []).includes(args.actorUid);
+      if (!alreadyJoined) {
+        const joinedUserIds = [
+          ...new Set([...(call.joinedUserIds || [call.callerId]), args.actorUid]),
+        ];
+        const updated: CallRecord = {
+          ...call,
+          joinedUserIds,
+          updatedAt: now,
+        };
+        tx.set(cref, updated, { merge: true });
+        return { ok: true, status: call.status, call: updated, transitioned: true };
+      }
       return { ok: true, status: call.status, call, transitioned: false };
     }
     if (call.status !== "ringing") {
       return { ok: false, status: call.status, call, transitioned: false };
     }
 
+    const joinedUserIds = [
+      ...new Set([
+        ...(call.joinedUserIds || [call.callerId]),
+        args.actorUid,
+      ]),
+    ];
+    const answeredBy = call.answeredBy || args.actorUid;
     const updated: CallRecord = {
       ...call,
       status: "answered",
       answeredAt: call.answeredAt || now,
+      answeredBy,
+      joinedUserIds,
       updatedAt: now,
     };
     tx.set(cref, { ...updated, updatedAt: now }, { merge: true });
@@ -394,12 +419,11 @@ export async function transitionCallToAnswered(args: {
   });
 
   let participantClaims: { ok: boolean; failedUids: string[] } | undefined;
-  if (result.transitioned && result.call) {
-    const claimTargets = [
-      ...new Set(
-        [args.actorUid, ...getCallParticipantUids(result.call)].filter(Boolean)
-      ),
-    ];
+  if (result.call && (result.transitioned || result.call.status === "answered")) {
+    const isGroup = !!result.call.isGroup || (result.call.notifiedRecipientIds?.length || 0) > 1;
+    const claimTargets = isGroup
+      ? [...new Set([result.call.callerId, args.actorUid].filter(Boolean))]
+      : [...new Set([args.actorUid, ...getCallParticipantUids(result.call)].filter(Boolean))];
     const outcomes = await Promise.all(
       claimTargets.map(async (uid) => {
         try {
@@ -510,6 +534,203 @@ export async function transitionCallToTerminal(args: {
         failed: claimRelease.failed,
         status: result.status,
       });
+    }
+  }
+
+  return { ...result, claimRelease };
+}
+
+export async function declineRecipientInCall(args: {
+  callId: string;
+  channelId: string;
+  actorUid: string;
+  now?: number;
+}): Promise<{
+  ok: boolean;
+  status: CallLifecycleStatus;
+  call: CallRecord | null;
+  allDeclined: boolean;
+  transitioned: boolean;
+  claimRelease?: { released: number; failed: string[] };
+}> {
+  const now = args.now ?? Date.now();
+  const cref = callRef(args.callId);
+
+  const result = await adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(cref);
+    if (!snap.exists) {
+      return { ok: false, status: "ended" as CallLifecycleStatus, call: null, allDeclined: false, transitioned: false };
+    }
+    const call = { ...(snap.data() as CallRecord), callId: snap.id };
+    if (call.channelId !== args.channelId) {
+      return { ok: false, status: call.status, call, allDeclined: false, transitioned: false };
+    }
+    if (isTerminalCallStatus(call.status)) {
+      return { ok: true, status: call.status, call, allDeclined: false, transitioned: false };
+    }
+    if (call.status === "answered") {
+      // Cannot decline an already answered call.
+      return { ok: true, status: call.status, call, allDeclined: false, transitioned: false };
+    }
+
+    const isGroup = !!call.isGroup || (call.notifiedRecipientIds?.length || 0) > 1;
+    const declinedRecipientIds = [
+      ...new Set([...(call.declinedRecipientIds || []), args.actorUid]),
+    ];
+
+    if (!isGroup) {
+      // 1:1 call: the only recipient declined. Call transitions to declined.
+      const updated: CallRecord = {
+        ...call,
+        status: "declined",
+        declinedRecipientIds,
+        endedAt: now,
+        durationSec: 0,
+        updatedAt: now,
+      };
+      tx.set(cref, { ...updated, updatedAt: now }, { merge: true });
+      return { ok: true, status: "declined" as CallLifecycleStatus, call: updated, allDeclined: true, transitioned: true };
+    }
+
+    // Group call:
+    const notified = call.notifiedRecipientIds || [];
+    const remainingNotified = notified.filter((uid) => !declinedRecipientIds.includes(uid));
+    const allDeclined = remainingNotified.length === 0;
+
+    if (allDeclined) {
+      // All recipients declined without answering
+      const updated: CallRecord = {
+        ...call,
+        status: "declined",
+        declinedRecipientIds,
+        endedAt: now,
+        durationSec: 0,
+        updatedAt: now,
+      };
+      tx.set(cref, { ...updated, updatedAt: now }, { merge: true });
+      return { ok: true, status: "declined" as CallLifecycleStatus, call: updated, allDeclined: true, transitioned: true };
+    }
+
+    // Other recipients are still ringing. Call remains ringing for caller and remaining recipients.
+    const updated: CallRecord = {
+      ...call,
+      declinedRecipientIds,
+      updatedAt: now,
+    };
+    tx.set(cref, { ...updated, updatedAt: now }, { merge: true });
+    return { ok: true, status: "ringing" as CallLifecycleStatus, call: updated, allDeclined: false, transitioned: false };
+  });
+
+  let claimRelease: { released: number; failed: string[] } | undefined;
+  if (result.call) {
+    if (result.allDeclined) {
+      // Release claims for ALL participants
+      const participants = [
+        result.call.callerId,
+        ...(result.call.notifiedRecipientIds || []),
+        ...(result.call.busyRecipientIds || []),
+        args.actorUid,
+      ].filter(Boolean);
+      claimRelease = await releaseUsersForCall(participants, args.callId, now);
+    } else {
+      // Only release claim for the actor who declined
+      const released = await releaseUserCallStateIfMatch({ uid: args.actorUid, callId: args.callId, now });
+      claimRelease = { released: released ? 1 : 0, failed: released ? [] : [args.actorUid] };
+    }
+  }
+
+  return { ...result, claimRelease };
+}
+
+export async function leaveCallForActor(args: {
+  callId: string;
+  channelId: string;
+  actorUid: string;
+  now?: number;
+}): Promise<{
+  ok: boolean;
+  status: CallLifecycleStatus;
+  call: CallRecord | null;
+  allLeft: boolean;
+  transitioned: boolean;
+  claimRelease?: { released: number; failed: string[] };
+}> {
+  const now = args.now ?? Date.now();
+  const cref = callRef(args.callId);
+
+  const result = await adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(cref);
+    if (!snap.exists) {
+      return { ok: false, status: "ended" as CallLifecycleStatus, call: null, allLeft: false, transitioned: false };
+    }
+    const call = { ...(snap.data() as CallRecord), callId: snap.id };
+    if (call.channelId !== args.channelId) {
+      return { ok: false, status: call.status, call, allLeft: false, transitioned: false };
+    }
+    if (isTerminalCallStatus(call.status)) {
+      return { ok: true, status: call.status, call, allLeft: false, transitioned: false };
+    }
+
+    const isGroup = !!call.isGroup || (call.notifiedRecipientIds?.length || 0) > 1;
+    const isCaller = args.actorUid === call.callerId;
+
+    if (!isGroup || isCaller) {
+      // 1:1 call, or caller ends the group call: terminate for everyone.
+      const elapsed = call.answeredAt ? Math.floor((now - call.answeredAt) / 1000) : 0;
+      const durationSec = Math.max(1, typeof call.durationSec === "number" ? call.durationSec : elapsed);
+      const updated: CallRecord = {
+        ...call,
+        status: "ended",
+        endedAt: call.endedAt || now,
+        durationSec,
+        updatedAt: now,
+      };
+      tx.set(cref, { ...updated, updatedAt: now }, { merge: true });
+      return { ok: true, status: "ended" as CallLifecycleStatus, call: updated, allLeft: true, transitioned: true };
+    }
+
+    // Group call recipient leaving:
+    const joined = (call.joinedUserIds || [call.callerId]).filter((uid) => uid !== args.actorUid);
+    const allLeft = joined.length === 0;
+
+    if (allLeft) {
+      const elapsed = call.answeredAt ? Math.floor((now - call.answeredAt) / 1000) : 0;
+      const durationSec = Math.max(1, typeof call.durationSec === "number" ? call.durationSec : elapsed);
+      const updated: CallRecord = {
+        ...call,
+        status: "ended",
+        joinedUserIds: joined,
+        endedAt: call.endedAt || now,
+        durationSec,
+        updatedAt: now,
+      };
+      tx.set(cref, { ...updated, updatedAt: now }, { merge: true });
+      return { ok: true, status: "ended" as CallLifecycleStatus, call: updated, allLeft: true, transitioned: true };
+    }
+
+    // Still participants remaining in call:
+    const updated: CallRecord = {
+      ...call,
+      joinedUserIds: joined,
+      updatedAt: now,
+    };
+    tx.set(cref, { ...updated, updatedAt: now }, { merge: true });
+    return { ok: true, status: call.status, call: updated, allLeft: false, transitioned: false };
+  });
+
+  let claimRelease: { released: number; failed: string[] } | undefined;
+  if (result.call) {
+    if (result.allLeft) {
+      const participants = [
+        result.call.callerId,
+        ...(result.call.notifiedRecipientIds || []),
+        ...(result.call.busyRecipientIds || []),
+        args.actorUid,
+      ].filter(Boolean);
+      claimRelease = await releaseUsersForCall(participants, args.callId, now);
+    } else {
+      const released = await releaseUserCallStateIfMatch({ uid: args.actorUid, callId: args.callId, now });
+      claimRelease = { released: released ? 1 : 0, failed: released ? [] : [args.actorUid] };
     }
   }
 

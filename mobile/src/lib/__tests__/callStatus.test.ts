@@ -125,3 +125,45 @@ test("status query keeps call and channel identity explicit", () => {
   assert.match(query, /callId=a%20b/);
   assert.match(query, /channelId=c%2Fd/);
 });
+
+test("group call multi-terminal status classification preserves ringing for unjoined members", () => {
+  // Case 1: Group call answered by someone else, this user has not joined
+  const unjoinedGroup = classifyCallStatus(
+    response({
+      status: "answered",
+      myStatus: "ringing",
+      isGroup: true,
+      isJoined: false,
+      answeredBy: "user-other",
+      joinedUserIds: ["caller", "user-other"],
+    })
+  );
+  assert.equal(unjoinedGroup.kind, "ring", "Unjoined group member must remain ringing, not auto-resume");
+
+  // Case 2: Group call answered and this user has joined
+  const joinedGroup = classifyCallStatus(
+    response({
+      status: "answered",
+      myStatus: "answered",
+      isGroup: true,
+      isJoined: true,
+      joinedUserIds: ["caller", "user-me"],
+    })
+  );
+  assert.equal(joinedGroup.kind, "resume", "Joined group member resumes answered call");
+
+  // Case 3: Group call where this user declined
+  const declinedGroup = classifyCallStatus(
+    response({
+      status: "ringing",
+      myStatus: "declined",
+      isGroup: true,
+      isJoined: false,
+      declinedRecipientIds: ["user-me"],
+    })
+  );
+  assert.equal(declinedGroup.kind, "terminal");
+  if (declinedGroup.kind === "terminal") {
+    assert.equal(declinedGroup.status, "declined");
+  }
+});

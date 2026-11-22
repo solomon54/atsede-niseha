@@ -126,6 +126,21 @@ export async function GET(req: NextRequest) {
     }
 
     const effectiveStatus = call.status;
+    const isCaller = session.uid === call.callerId;
+    const isGroup = !!call.isGroup || (call.notifiedRecipientIds?.length || 0) > 1;
+    const joinedUserIds = call.joinedUserIds || [call.callerId];
+    const declinedRecipientIds = call.declinedRecipientIds || [];
+    const isJoined = isCaller || joinedUserIds.includes(session.uid) || call.answeredBy === session.uid;
+    const isDeclined = declinedRecipientIds.includes(session.uid);
+
+    const myStatus = isDeclined
+      ? "declined"
+      : isCaller || !isGroup
+      ? effectiveStatus
+      : isJoined
+      ? effectiveStatus
+      : (effectiveStatus === "ringing" || effectiveStatus === "answered" ? "ringing" : effectiveStatus);
+
     const joinable = effectiveStatus === "ringing" || effectiveStatus === "answered";
 
     return NextResponse.json(
@@ -133,14 +148,19 @@ export async function GET(req: NextRequest) {
         callId: call.callId,
         channelId: call.channelId,
         status: effectiveStatus,
+        myStatus,
         rawStatus,
         stale,
         joinable,
+        isGroup,
+        isJoined,
+        answeredBy: call.answeredBy || null,
+        joinedUserIds,
+        declinedRecipientIds,
         callerId: call.callerId,
         callerName: call.callerName || null,
         callerPhotoUrl: call.callerPhotoUrl || null,
         callerRole: call.callerRole || null,
-        isGroup: !!call.isGroup,
         startedAt: call.startedAt || null,
         answeredAt: call.answeredAt || null,
         endedAt: call.endedAt || null,

@@ -7,14 +7,19 @@ export interface CallStatusResponse {
   callId?: string | null;
   channelId?: string | null;
   status?: string | null;
+  myStatus?: string | null;
   rawStatus?: string | null;
   stale?: boolean;
   joinable?: boolean;
+  isGroup?: boolean;
+  isJoined?: boolean;
+  answeredBy?: string | null;
+  joinedUserIds?: string[];
+  declinedRecipientIds?: string[];
   callerId?: string | null;
   callerName?: string | null;
   callerPhotoUrl?: string | null;
   callerRole?: string | null;
-  isGroup?: boolean;
   startedAt?: number | string | null;
   answeredAt?: number | string | null;
   endedAt?: number | string | null;
@@ -98,7 +103,8 @@ export function classifyCallStatus(
   }
 
   const status = normalizedStatus(response);
-  const terminal = terminalStatusFromStatus(status);
+  const userStatus = text(response.myStatus).toLowerCase() || status;
+  const terminal = terminalStatusFromStatus(userStatus) || terminalStatusFromStatus(status);
 
   // /api/livekit/status self-heals a stale ringing record on read. Treat the
   // reconciled response as terminal even if a proxy cached an older status.
@@ -111,10 +117,14 @@ export function classifyCallStatus(
   if ((status === "ringing" || status === "answered") && response.joinable === false) {
     return { kind: "invalid", reason: "not-joinable" };
   }
-  if (joinableStatus(response, status) === "ringing") {
+  // A participant who hasn't answered/joined a group call remains in ringing/incoming mode.
+  if (
+    userStatus === "ringing" ||
+    (response.isGroup && response.isJoined === false && status === "answered")
+  ) {
     return { kind: "ring", response };
   }
-  if (joinableStatus(response, status) === "answered") {
+  if (joinableStatus(response, userStatus) === "answered") {
     return { kind: "resume", response };
   }
 

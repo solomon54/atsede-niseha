@@ -102,6 +102,8 @@ export async function POST(req: NextRequest) {
         channelId,
         callId,
         answeredBy: session.uid,
+        joinedUserIds: lifecycleCall.joinedUserIds || [lifecycleCall.callerId, session.uid],
+        isGroup: !!lifecycleCall.isGroup,
         status: result.status,
       };
       const fanout = await triggerCallEvent({
@@ -128,6 +130,9 @@ export async function POST(req: NextRequest) {
       callId,
       status: result.status,
       answeredAt: lifecycleCall.answeredAt,
+      answeredBy: session.uid,
+      joinedUserIds: lifecycleCall.joinedUserIds || [lifecycleCall.callerId, session.uid],
+      isGroup: !!lifecycleCall.isGroup,
       participantClaims: participantClaims || null,
     });
   } catch (err: any) {
