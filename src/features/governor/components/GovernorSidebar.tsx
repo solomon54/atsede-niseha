@@ -57,23 +57,34 @@ export function GovernorSidebar() {
 
   return (
     <>
-      {/* Mobile Toggle Button */}
+      {/* Backdrop when open */}
+      {isOpen && (
+        <div
+          onClick={() => setIsOpen(false)}
+          className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-40 transition-opacity"
+        />
+      )}
+
+      {/* Floating Toggle Button for Governor Switcher */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="fixed bottom-6 right-6 w-14 h-14 bg-amber-600 text-white rounded-full flex items-center justify-center shadow-2xl z-[60] xl:hidden border-2 border-amber-400 transition-transform active:scale-95">
-        {isOpen ? <X size={24} /> : <Menu size={24} />}
+        title={isOpen ? "ዝጋ" : "አባቶችን ቀይር (Switch Father)"}
+        className="fixed bottom-6 right-6 z-[60] flex items-center gap-2 px-4 py-3 bg-slate-900 text-amber-400 rounded-full shadow-2xl border border-amber-500/40 hover:bg-slate-800 transition-all active:scale-95 group">
+        <Zap size={16} className="text-amber-400 group-hover:scale-110 transition-transform" />
+        <span className="text-xs font-black font-ethiopic">
+          {isOpen ? "ዝጋ" : "አባት ቀይር"}
+        </span>
       </button>
 
-      {/* Sidebar Container */}
+      {/* Sidebar Drawer Container */}
       <div
         className={`
-        fixed left-4 top-24 bottom-4 w-72 bg-slate-950 rounded-[2rem] border border-amber-500/20 p-6 flex flex-col z-50 shadow-2xl overflow-hidden transition-all duration-500 ease-in-out
+        fixed left-4 top-20 bottom-4 w-80 bg-slate-950 rounded-[2rem] border border-amber-500/30 p-6 flex flex-col z-50 shadow-2xl overflow-hidden transition-all duration-300 ease-in-out
         ${
           isOpen
-            ? "translate-x-0 opacity-100"
-            : "-translate-x-[120%] xl:translate-x-0"
+            ? "translate-x-0 opacity-100 pointer-events-auto"
+            : "-translate-x-[120%] opacity-0 pointer-events-none"
         }
-        xl:flex
       `}>
         <div className="flex items-center gap-2 mb-6">
           <Zap size={16} className="text-amber-500" />

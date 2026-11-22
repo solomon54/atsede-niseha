@@ -3,15 +3,20 @@
 "use client";
 
 import {
+  ArrowRight,
+  CheckCircle2,
   Church,
+  Clock,
   LayoutDashboard,
   Loader2,
+  MessageSquare,
   ScrollText,
   ShieldCheck,
   UserPlus,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 
 import RegisterChildForm from "@/features/father/components/RegisterChildForm";
 import { GovernorSidebar } from "@/features/governor/components/GovernorSidebar";
@@ -46,9 +51,25 @@ export default function FatherDashboardClient({
   isManagementMode = false,
 }: Props) {
   const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [channelCount, setChannelCount] = useState<number | null>(null);
+  const [loadingChannels, setLoadingChannels] = useState(true);
 
   const { data, loading, refetch } = useChildren(fatherEotcId);
   const children = (data || []) as StudentRecord[];
+
+  useEffect(() => {
+    fetch("/api/message/chanels", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setChannelCount(data.length);
+        } else {
+          setChannelCount(0);
+        }
+      })
+      .catch(() => setChannelCount(0))
+      .finally(() => setLoadingChannels(false));
+  }, []);
 
   return (
     <ImmersiveTransition className="pt-3 pb-6 px-3 sm:px-5 md:px-8 relative min-h-screen">
@@ -59,17 +80,13 @@ export default function FatherDashboardClient({
         <div className="absolute top-[-10%] left-[-10%] w-[45%] h-[45%] rounded-full bg-amber-100/10 blur-[100px]" />
       </div>
 
-      <div
-        className={cn(
-          "relative z-10 max-w-6xl mx-auto transition-all duration-500",
-          isManagementMode && "xl:ml-80"
-        )}>
+      <div className="relative z-10 max-w-6xl mx-auto transition-all duration-500 w-full">
         {/* MANAGEMENT MODE */}
         {isManagementMode && (
-          <div className="mb-4 flex items-center justify-between bg-slate-900 text-amber-200 px-4 py-2 rounded-xl border border-amber-900/20">
+          <div className="mb-4 flex items-center justify-between bg-slate-900 text-amber-200 px-4 py-2.5 rounded-xl border border-amber-900/20 shadow-md">
             <div className="flex items-center gap-2">
-              <ShieldCheck size={14} className="text-amber-400" />
-              <span className="text-[9px] font-black uppercase tracking-widest">
+              <ShieldCheck size={16} className="text-amber-400" />
+              <span className="text-[10px] sm:text-xs font-black uppercase tracking-widest font-ethiopic">
                 የበላይ ቁጥጥር — {fatherEotcId}
               </span>
             </div>
@@ -140,7 +157,13 @@ export default function FatherDashboardClient({
               <div className="animate-in fade-in slide-in-from-bottom-2 duration-500">
                 {/* OVERVIEW */}
                 {activeTab === "overview" && (
-                  <OverviewContent count={children.length} />
+                  <OverviewContent
+                    childrenList={children}
+                    channelCount={channelCount}
+                    loadingChannels={loadingChannels}
+                    onNavigateDirectory={() => setActiveTab("directory")}
+                    onNavigateRegister={() => setActiveTab("register")}
+                  />
                 )}
 
                 {/* DIRECTORY */}
@@ -182,36 +205,149 @@ export default function FatherDashboardClient({
 }
 
 /**
- * OVERVIEW — compact + premium
+ * OVERVIEW — Full Flock Metrics & Dynamic Messaging Integration
  */
-function OverviewContent({ count }: { count: number }) {
+function OverviewContent({
+  childrenList,
+  channelCount,
+  loadingChannels,
+  onNavigateDirectory,
+  onNavigateRegister,
+}: {
+  childrenList: StudentRecord[];
+  channelCount: number | null;
+  loadingChannels: boolean;
+  onNavigateDirectory: () => void;
+  onNavigateRegister: () => void;
+}) {
+  const activeCount = childrenList.filter((c) => c.accountClaimed).length;
+  const pendingCount = childrenList.length - activeCount;
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      {/* TOTAL */}
-      <div className="relative overflow-hidden p-5 rounded-2xl bg-slate-900 text-white shadow-lg">
-        <Users className="absolute -top-3 -right-3 w-20 h-20 text-white/5 rotate-12" />
-
-        <p className="text-[8px] font-black text-amber-400 uppercase tracking-widest mb-2">
-          ጠቅላላ ልጆች
-        </p>
-
-        <div className="flex items-end gap-2">
-          <span className="text-3xl sm:text-4xl font-black leading-none">
-            {count}
-          </span>
-          <span className="text-[9px] font-bold text-slate-400 pb-0.5">
-            ልጆች
-          </span>
+    <div className="space-y-6">
+      {/* ── METRIC CARDS GRID ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* TOTAL */}
+        <div
+          onClick={onNavigateDirectory}
+          className="group relative overflow-hidden p-5 rounded-2xl bg-slate-900 text-white shadow-lg cursor-pointer hover:shadow-xl hover:bg-slate-800 transition-all">
+          <Users className="absolute -top-3 -right-3 w-20 h-20 text-white/5 rotate-12 group-hover:scale-110 transition-transform" />
+          <p className="text-[9px] font-black text-amber-400 uppercase tracking-widest mb-2 font-ethiopic">
+            ጠቅላላ ልጆች
+          </p>
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl sm:text-4xl font-black leading-none">
+              {childrenList.length}
+            </span>
+            <span className="text-[10px] font-bold text-slate-400">
+              ልጆች
+            </span>
+          </div>
+          <p className="text-[9px] text-amber-400/80 mt-2 font-ethiopic">
+            ዝርዝሩን ለማየት ይጫኑ →
+          </p>
         </div>
+
+        {/* ACTIVE / CLAIMED */}
+        <div
+          onClick={onNavigateDirectory}
+          className="relative overflow-hidden p-5 rounded-2xl bg-white border border-slate-100 shadow-sm cursor-pointer hover:shadow-md hover:border-emerald-200 transition-all flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[9px] font-black text-slate-500 uppercase tracking-wider font-ethiopic">
+              የጸኑ (Active)
+            </span>
+            <div className="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 size={14} />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-black text-emerald-600 leading-none">
+              {activeCount}
+            </span>
+            <span className="text-[10px] font-bold text-slate-400">
+              አካውንት ያረጋገጡ
+            </span>
+          </div>
+          <p className="text-[9px] text-slate-400 mt-2 font-ethiopic">
+            የቃል ኪዳን ቁልፍ የተቀበሉ
+          </p>
+        </div>
+
+        {/* PENDING */}
+        <div
+          onClick={onNavigateDirectory}
+          className="relative overflow-hidden p-5 rounded-2xl bg-white border border-slate-100 shadow-sm cursor-pointer hover:shadow-md hover:border-amber-200 transition-all flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[9px] font-black text-slate-500 uppercase tracking-wider font-ethiopic">
+              በመጠባበቅ ላይ
+            </span>
+            <div className="w-6 h-6 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <Clock size={14} />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-black text-amber-600 leading-none">
+              {pendingCount}
+            </span>
+            <span className="text-[10px] font-bold text-slate-400">
+              ማረጋገጫ የሚጠብቁ
+            </span>
+          </div>
+          <p className="text-[9px] text-slate-400 mt-2 font-ethiopic">
+            ያልጸና ጊዜያዊ አካውንት
+          </p>
+        </div>
+
+        {/* MESSAGES */}
+        <Link
+          href="/messages"
+          className="group relative overflow-hidden p-5 rounded-2xl bg-white border border-slate-100 shadow-sm hover:shadow-md hover:border-rose-200 transition-all flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[9px] font-black text-slate-500 uppercase tracking-wider font-ethiopic">
+              መልዕክቶች (Messages)
+            </span>
+            <div className="w-6 h-6 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+              <MessageSquare size={14} />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-black text-slate-900 group-hover:text-rose-600 transition-colors leading-none">
+              {loadingChannels ? "…" : channelCount ?? 0}
+            </span>
+            <span className="text-[10px] font-bold text-slate-400">
+              ንቁ ውይይቶች
+            </span>
+          </div>
+          <p className="text-[9px] text-rose-600 font-bold mt-2 font-ethiopic flex items-center gap-1">
+            <span>ወደ መልዕክት ሂድ</span>
+            <ArrowRight size={10} className="group-hover:translate-x-1 transition-transform" />
+          </p>
+        </Link>
       </div>
 
-      {/* MESSAGES */}
-      <div className="p-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 flex flex-col items-center justify-center text-center">
-        <ScrollText className="text-slate-300 w-4 h-4 mb-1.5" />
-        <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">
-          መልዕክቶች
-        </p>
-        <p className="text-lg font-black text-slate-300">0</p>
+      {/* ── QUICK ACTIONS BANNER ── */}
+      <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div>
+          <h3 className="text-xs sm:text-sm font-black text-slate-800 font-ethiopic">
+            ፈጣን የአገልግሎት አማራጮች
+          </h3>
+          <p className="text-[10px] text-slate-500 font-bold font-ethiopic mt-0.5">
+            የመንፈሳዊ ልጆችን ዝርዝር ይጎብኙ፣ አዲስ ይመዝግቡ ወይም ውይይት ይጀምሩ
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <button
+            onClick={onNavigateDirectory}
+            className="flex-1 sm:flex-none px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black rounded-xl transition-all font-ethiopic shadow-xs active:scale-95">
+            የልጆች ዝርዝር
+          </button>
+          <button
+            onClick={onNavigateRegister}
+            className="flex-1 sm:flex-none px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white text-xs font-black rounded-xl transition-all font-ethiopic shadow-xs active:scale-95">
+            + አዲስ መዝግብ
+          </button>
+        </div>
       </div>
     </div>
   );

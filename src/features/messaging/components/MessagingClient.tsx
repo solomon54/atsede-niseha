@@ -495,7 +495,7 @@ const MessagingClient: FC<MessagingClientProps> = ({
   // FULL LAYOUT
   // ─────────────────────────────────────────────
   return (
-    <div className="flex h-screen w-full bg-white overflow-hidden fixed inset-0 md:pl-20 lg:pl-64 pb-16 md:pb-0">
+    <div className="flex h-screen w-full bg-white overflow-hidden fixed inset-0 pt-0 md:pt-16 pb-16 md:pb-0">
 
       {/* ── Conversations Sidebar (visible on xl screens to give ample space to chat) ─────────────────── */}
       <aside className="hidden xl:flex w-72 border-r border-slate-100 flex-col bg-[#fdfcf6] flex-none">

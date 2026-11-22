@@ -74,7 +74,7 @@ export default function RootLayout({
 
           {/* Main content wrapper */}
           <ImmersiveTransition>
-            <main className="md:pl-20 lg:pl-64 pb-16 md:pb-0 min-h-screen">
+            <main className="pt-0 md:pt-16 pb-20 md:pb-8 min-h-screen w-full">
               {children}
             </main>
           </ImmersiveTransition>

@@ -84,19 +84,27 @@ export function SanctuaryNavigation() {
 
   return (
     <>
-      {/* ── DESKTOP SIDEBAR ─────────────────────────────── */}
-      <aside className="hidden md:flex fixed left-0 top-0 h-screen w-20 lg:w-64
-        flex-col border-r border-[#9b2d30]/10 bg-[#fdfaf1] z-50">
+      {/* ── DESKTOP TOP BAR ─────────────────────────────── */}
+      <header className="hidden md:flex fixed left-0 right-0 top-0 h-16
+        items-center justify-between px-6 lg:px-12 border-b border-[#9b2d30]/10 bg-[#fdfaf1]/95 backdrop-blur-md z-50 shadow-xs">
 
-        <div className="p-5 lg:p-8 flex justify-center lg:justify-start shrink-0">
-          <h2 className="text-xs lg:text-sm font-black text-[#9b2d30] tracking-[0.2em]
-            font-ethiopic">
-            <span className="hidden lg:inline">ዐጸደ ንስሐ</span>
-            <span className="lg:hidden text-lg">ዐ</span>
-          </h2>
-        </div>
+        {/* Brand / Logo */}
+        <Link href="/" className="flex items-center gap-3 shrink-0 group">
+          <div className="w-9 h-9 rounded-xl bg-[#9b2d30]/10 border border-[#9b2d30]/20 flex items-center justify-center text-[#9b2d30] font-black font-ethiopic text-sm shadow-inner group-hover:bg-[#9b2d30]/15 transition-colors">
+            ዐ
+          </div>
+          <div className="flex flex-col">
+            <span className="text-sm font-black text-[#9b2d30] tracking-[0.15em] font-ethiopic leading-tight group-hover:text-[#7a2326] transition-colors">
+              ዐጸደ ንስሐ
+            </span>
+            <span className="text-[8px] font-bold text-amber-700 uppercase tracking-widest leading-none">
+              መንፈሳዊ መዝገብ
+            </span>
+          </div>
+        </Link>
 
-        <nav className="flex-1 px-2 lg:px-4 space-y-1 overflow-y-auto">
+        {/* Navigation Tabs */}
+        <nav className="flex items-center gap-1 lg:gap-2">
           {items.map((item) => {
             const isActive = pathname === item.href ||
               pathname.startsWith(item.href + "/");
@@ -105,34 +113,29 @@ export function SanctuaryNavigation() {
                 key={`${item.href}-${item.label}`}
                 href={item.href}
                 className={cn(
-                  "group relative flex flex-col lg:flex-row items-center gap-1 lg:gap-3",
-                  "px-2 py-2.5 lg:px-4 rounded-xl transition-all duration-200",
+                  "relative flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all duration-200 text-xs font-bold font-ethiopic",
                   isActive
-                    ? "bg-[#9b2d30]/8 text-[#9b2d30]"
-                    : "text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+                    ? "bg-[#9b2d30]/10 text-[#9b2d30] font-black"
+                    : "text-slate-500 hover:bg-[#9b2d30]/5 hover:text-slate-800"
                 )}>
                 <item.icon
                   className={cn(
-                    "w-[18px] h-[18px] lg:w-5 lg:h-5 shrink-0",
-                    isActive ? "text-[#9b2d30]" : ""
+                    "w-4 h-4 shrink-0",
+                    isActive ? "text-[#9b2d30]" : "text-slate-400"
                   )}
                 />
-                <span className="text-[8px] lg:text-[11px] font-bold uppercase
-                  tracking-tight lg:tracking-widest font-ethiopic">
-                  {item.ethLabel}
-                </span>
+                <span>{item.ethLabel}</span>
                 {isActive && (
                   <motion.div
-                    layoutId="activeNav"
-                    className="hidden lg:block absolute left-0 w-[3px] h-5
-                      bg-[#9b2d30] rounded-r-full"
+                    layoutId="activeTopNav"
+                    className="absolute -bottom-2 left-3 right-3 h-[2px] bg-[#9b2d30] rounded-full"
                   />
                 )}
               </Link>
             );
           })}
         </nav>
-      </aside>
+      </header>
 
       {/* ── MOBILE BOTTOM TABS ──────────────────────────── */}
       <nav
