@@ -24,13 +24,16 @@ import {
   Map,
   MapPin,
   Mars,
+  MessageSquare,
   Phone,
   ShieldCheck,
   User,
   Venus,
+  Video,
   X,
   Zap,
 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { StudentRecord } from "@/shared/types";
@@ -191,6 +194,48 @@ export default function StudentProfileDetail({
                 መረጃ አርትዕ
               </button>
             )}
+
+            {/* Quick Pastoral Action Bar */}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-4 border-t border-slate-100 mt-4 w-full">
+              <Link
+                href="/messages"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-black transition-all active:scale-95 border border-rose-200/60 shadow-sm">
+                <MessageSquare size={13} />
+                <span>መልዕክት</span>
+              </Link>
+
+              <Link
+                href={`/call/${localStudent.eotcUid || localStudent.uid}`}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-black transition-all active:scale-95 border border-blue-200/60 shadow-sm">
+                <Video size={13} />
+                <span>ቪዲዮ ጥሪ</span>
+              </Link>
+
+              <Link
+                href="/appointments"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-black transition-all active:scale-95 border border-amber-200/60 shadow-sm">
+                <Calendar size={13} />
+                <span>ቀጠሮ</span>
+              </Link>
+
+              {localStudent.phone ? (
+                <a
+                  href={`tel:${localStudent.phone}`}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-[11px] font-black transition-all active:scale-95 border border-slate-200 shadow-sm">
+                  <Phone size={13} />
+                  <span>ስልክ ደውል</span>
+                </a>
+              ) : null}
+
+              {localStudent.email ? (
+                <a
+                  href={`mailto:${localStudent.email}`}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-[11px] font-black transition-all active:scale-95 border border-slate-200 shadow-sm">
+                  <Mail size={13} />
+                  <span>ኢሜይል</span>
+                </a>
+              ) : null}
+            </div>
           </div>
         </div>
       </section>

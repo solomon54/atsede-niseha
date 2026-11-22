@@ -145,7 +145,10 @@ export default function FatherDashboardClient({
 
                 {/* DIRECTORY */}
                 {activeTab === "directory" && (
-                  <ChildrenDirectory data={children} />
+                  <ChildrenDirectory
+                    data={children}
+                    onRegisterClick={() => setActiveTab("register")}
+                  />
                 )}
 
                 {/* REGISTER */}

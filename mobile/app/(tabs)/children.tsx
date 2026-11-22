@@ -40,6 +40,7 @@ import {
 import { copyToClipboard } from "../../src/lib/clipboard";
 import { useCacheFirst } from "../../src/lib/use-cache-first";
 import { THEME } from "../../src/constants/theme";
+import { academicProgressFromEntry } from "@shared/utils/calendar/ethiopianCalendar";
 
 export interface ChildItem {
   id: string;
@@ -74,6 +75,7 @@ export default function ChildrenDirectoryScreen() {
   const [search, setSearch] = useState("");
   const [selectedGender, setSelectedGender] = useState<"ALL" | "MALE" | "FEMALE">("ALL");
   const [selectedStatus, setSelectedStatus] = useState<"ALL" | "ACTIVE" | "PENDING">("ALL");
+  const [selectedGraduation, setSelectedGraduation] = useState<"ALL" | "ACTIVE" | "GRADUATED">("ALL");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
@@ -132,20 +134,44 @@ export default function ChildrenDirectoryScreen() {
             ? child.accountClaimed
             : !child.accountClaimed);
 
-        return matchesSearch && matchesGender && matchesStatus;
+        let matchesGraduated = true;
+        if (selectedGraduation !== "ALL") {
+          const p = academicProgressFromEntry(
+            child.entryYear ?? 0,
+            child.programDuration ?? 4,
+            (child.gender as any) ?? "MALE"
+          );
+          matchesGraduated =
+            selectedGraduation === "GRADUATED" ? p.graduated : !p.graduated;
+        }
+
+        return matchesSearch && matchesGender && matchesStatus && matchesGraduated;
       })
       .sort((a, b) => {
         const nameA = (a.secularName || a.fullName || "").toLowerCase();
         const nameB = (b.secularName || b.fullName || "").toLowerCase();
         return nameA.localeCompare(nameB, "am");
       });
-  }, [childrenList, search, selectedGender, selectedStatus]);
+  }, [childrenList, search, selectedGender, selectedStatus, selectedGraduation]);
 
   const activeCount = useMemo(
     () => childrenList.filter((c) => c.accountClaimed).length,
     [childrenList]
   );
   const pendingCount = childrenList.length - activeCount;
+
+  const graduatedCount = useMemo(
+    () =>
+      childrenList.filter((c) => {
+        const p = academicProgressFromEntry(
+          c.entryYear ?? 0,
+          c.programDuration ?? 4,
+          (c.gender as any) ?? "MALE"
+        );
+        return p.graduated;
+      }).length,
+    [childrenList]
+  );
 
   const handleCopyId = async (id: string) => {
     await copyToClipboard(id, "የልጁ መለያ ቁጥር");
@@ -238,7 +264,7 @@ export default function ChildrenDirectoryScreen() {
       <View style={styles.statsRow}>
         <View style={styles.statCard}>
           <Text style={styles.statValue}>{childrenList.length}</Text>
-          <Text style={styles.statLabel}>ጠቅላላ ልጆች</Text>
+          <Text style={styles.statLabel}>ጠቅላላ</Text>
         </View>
         <View style={styles.statCard}>
           <View style={styles.statDotRow}>
@@ -247,7 +273,7 @@ export default function ChildrenDirectoryScreen() {
               {activeCount}
             </Text>
           </View>
-          <Text style={styles.statLabel}>የጸኑ (Active)</Text>
+          <Text style={styles.statLabel}>የጸኑ</Text>
         </View>
         <View style={styles.statCard}>
           <View style={styles.statDotRow}>
@@ -256,7 +282,16 @@ export default function ChildrenDirectoryScreen() {
               {pendingCount}
             </Text>
           </View>
-          <Text style={styles.statLabel}>በመጠባበቅ ላይ</Text>
+          <Text style={styles.statLabel}>በመጠባበቅ</Text>
+        </View>
+        <View style={styles.statCard}>
+          <View style={styles.statDotRow}>
+            <View style={[styles.statDot, { backgroundColor: "#6366F1" }]} />
+            <Text style={[styles.statValue, { color: "#6366F1" }]}>
+              {graduatedCount}
+            </Text>
+          </View>
+          <Text style={styles.statLabel}>ምሩቃን 🎓</Text>
         </View>
       </View>
 
@@ -323,6 +358,56 @@ export default function ChildrenDirectoryScreen() {
           </Text>
         </TouchableOpacity>
 
+        {/* Graduation Level Filter */}
+        <TouchableOpacity
+          style={[
+            styles.filterChip,
+            selectedGraduation === "ALL" && styles.filterChipSelected,
+          ]}
+          onPress={() => setSelectedGraduation("ALL")}
+        >
+          <Text
+            style={[
+              styles.filterChipText,
+              selectedGraduation === "ALL" && styles.filterChipTextSelected,
+            ]}
+          >
+            ደረጃ: ሁሉም
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.filterChip,
+            selectedGraduation === "ACTIVE" && styles.filterChipSelected,
+          ]}
+          onPress={() => setSelectedGraduation("ACTIVE")}
+        >
+          <Text
+            style={[
+              styles.filterChipText,
+              selectedGraduation === "ACTIVE" && styles.filterChipTextSelected,
+            ]}
+          >
+            በትምህርት ላይ
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.filterChip,
+            selectedGraduation === "GRADUATED" && styles.filterChipSelected,
+          ]}
+          onPress={() => setSelectedGraduation("GRADUATED")}
+        >
+          <Text
+            style={[
+              styles.filterChipText,
+              selectedGraduation === "GRADUATED" && styles.filterChipTextSelected,
+            ]}
+          >
+            ምሩቃን 🎓
+          </Text>
+        </TouchableOpacity>
+
         <TouchableOpacity
           style={[
             styles.filterChip,
@@ -371,6 +456,12 @@ export default function ChildrenDirectoryScreen() {
     const isClaimed = Boolean(item.accountClaimed);
     const childKey = item.eotcUid || item.id;
     const isResolving = resolvingId === childKey;
+
+    const progress = academicProgressFromEntry(
+      item.entryYear ?? 0,
+      item.programDuration ?? 4,
+      (item.gender as any) ?? "MALE"
+    );
 
     return (
       <TouchableOpacity
@@ -469,6 +560,28 @@ export default function ChildrenDirectoryScreen() {
               </Text>
             </View>
           ) : null}
+
+          {/* Academic Standing (Web Parity) */}
+          <View
+            style={[
+              styles.standingTag,
+              progress.graduated
+                ? styles.standingTagGraduated
+                : styles.standingTagActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.standingTagText,
+                progress.graduated
+                  ? styles.standingTagTextGraduated
+                  : styles.standingTagTextActive,
+              ]}
+              numberOfLines={1}
+            >
+              {progress.graduated ? `🎓 ${progress.label}` : `📚 ${progress.label}`}
+            </Text>
+          </View>
 
           {item.city || item.region ? (
             <View style={styles.tagItem}>
@@ -859,6 +972,31 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: "600",
     color: THEME.colors.inkMuted,
+  },
+  standingTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    alignSelf: "center",
+  },
+  standingTagGraduated: {
+    backgroundColor: "#F0FDF4",
+    borderColor: "#BBF7D0",
+  },
+  standingTagActive: {
+    backgroundColor: "#FEFCE8",
+    borderColor: "#FEF08A",
+  },
+  standingTagText: {
+    fontSize: 9.5,
+    fontWeight: "800",
+  },
+  standingTagTextGraduated: {
+    color: "#15803D",
+  },
+  standingTagTextActive: {
+    color: "#B45309",
   },
   cardActions: {
     flexDirection: "row",
