@@ -28,6 +28,7 @@ import {
   User,
   XCircle,
 } from "lucide-react-native";
+import { validateEthiopianPhone } from "@shared/validations/phone";
 
 import { apiRequest } from "../../src/lib/api";
 import { useAuth } from "../../src/lib/auth-context";
@@ -118,11 +119,9 @@ export default function AuthorizeFatherScreen() {
       Alert.alert("ስህተት", "እባክዎ ትክክለኛ ኢሜይል ያስገቡ");
       return;
     }
-    if (!phone.startsWith("+251") || phone.length < 13) {
-      Alert.alert(
-        "ስህተት",
-        "የስልክ ቁጥር በ +251 መጀመር አለበት (ለምሳሌ፡ +251911234567)"
-      );
+    const phoneResult = validateEthiopianPhone(phone);
+    if (!phoneResult.valid) {
+      Alert.alert("ስህተት", phoneResult.message);
       return;
     }
     if (!diocese.trim()) {
@@ -143,7 +142,7 @@ export default function AuthorizeFatherScreen() {
         fullName: fullName.trim(),
         academics: academics.trim(),
         email: email.trim().toLowerCase(),
-        phone: phone.trim(),
+        phone: phoneResult.normalized || phone.trim(),
         diocese: diocese.trim(),
         parish: parish.trim(),
         languages: selectedLanguages,

@@ -10,6 +10,7 @@ import { MdCheckCircle, MdOutlinePhotoCamera, MdWifiOff } from "react-icons/md";
 import { z } from "zod";
 
 import { SanctuarySurface } from "@/shared/components/ui/sanctuary-surface";
+import { ethiopianPhoneField } from "@/shared/validations/fields";
 
 /**
  * @Schema - Strict Validation
@@ -24,10 +25,7 @@ const schema = z.object({
   fullName: z.string().min(3, "ሙሉ ስም ያስፈልጋል"),
   academics: z.string().min(2, "የትምህርት ዝግጅት ያስፈልጋል"),
   email: z.string().email("ትክክለኛ ኢሜይል ያስገቡ"),
-  phone: z
-    .string()
-    .startsWith("+251", "የስልክ ቁጥሩ በ +251 መጀመር አለበት")
-    .min(13, "ትክክለኛ ስልክ ቁጥር ያስገቡ"),
+  phone: ethiopianPhoneField(),
   diocese: z.string().min(2, "ሀገረ ስብከት ያስፈልጋል"),
   parish: z.string().min(3, "ደብር/ገዳም ያስፈልጋል"),
   languages: z.array(z.string()).min(1, "ቢያንስ አንድ ቋንቋ ይምረጡ"),

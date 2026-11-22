@@ -70,6 +70,7 @@ import {
   isFutureEthiopianDate,
   isValidEthiopianDate,
 } from "@shared/utils/calendar/ethiopianCalendar";
+import { validateEthiopianPhone } from "@shared/validations/phone";
 
 const SPIRITUAL_TITLES = ["ምዕመን", "ዲያቆን", "ዘማሪ", "ሰባኪ"];
 const PROGRAM_DURATIONS = [2, 3, 4, 5, 6, 7, 8];
@@ -449,8 +450,9 @@ export default function RegisterChildScreen() {
       Alert.alert("ስህተት", "እባክዎ የአፍ መፍቻ ቋንቋ ይምረጡ።");
       return;
     }
-    if (!phone.trim()) {
-      Alert.alert("ስህተት", "እባክዎ ትክክለኛ ስልክ ቁጥር ያስገቡ።");
+    const phoneResult = validateEthiopianPhone(phone);
+    if (!phoneResult.valid) {
+      Alert.alert("ስህተት", phoneResult.message);
       return;
     }
     if (!email.trim() || emailStatus !== "valid") {
@@ -494,7 +496,7 @@ export default function RegisterChildScreen() {
           department,
           entryYear: Number(entryYear),
           programDuration: Number(programDuration),
-          phone: phone.trim(),
+          phone: phoneResult.normalized || phone.trim(),
           email: email.trim().toLowerCase(),
           photoUrl,
         },

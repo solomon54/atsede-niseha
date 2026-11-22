@@ -4,6 +4,12 @@ import { z } from "zod";
 import { getTodayEthiopian } from "@/shared/utils/calendar/ethiopianCalendar";
 
 import { validateEmailAddress } from "./email";
+import {
+  sanitizeEthiopianPhone,
+  validateEthiopianPhone,
+} from "./phone";
+
+export { sanitizeEthiopianPhone, validateEthiopianPhone };
 
 /**
  * Common Ethiopian name normalization
@@ -133,19 +139,27 @@ export function christianNameField() {
 }
 
 /**
- * Ethiopian phone number (normalized to +251 format)
+ * Ethiopian mobile phone number:
+ * Strictly validates Ethio Telecom (09... / +2519...) and Safaricom (07... / +2517...),
+ * enforcing exact digit counts and normalizing to canonical +251... E.164 format.
  */
 export function ethiopianPhoneField() {
   return z
     .string()
-    .refine((val) => val.trim().length > 0, {
-      message: "ስልክ ቁጥር ያስገቡ",
+    .trim()
+    .superRefine((val, ctx) => {
+      const res = validateEthiopianPhone(val);
+      if (!res.valid) {
+        ctx.addIssue({
+          code: "custom",
+          message: res.message,
+        });
+      }
     })
-    .transform((v) => v.replace(/[\s-]/g, ""))
-    .refine((v) => /^\+251[179]\d{8}$/.test(v) || /^0[179]\d{8}$/.test(v), {
-      message: "ትክክለኛ የኢትዮጵያ ስልክ ቁጥር ያስገቡ (ለምሳሌ +251912345678)",
-    })
-    .transform((v) => (v.startsWith("0") ? "+251" + v.slice(1) : v));
+    .transform((val) => {
+      const res = validateEthiopianPhone(val);
+      return res.normalized || sanitizeEthiopianPhone(val);
+    });
 }
 
 /**
