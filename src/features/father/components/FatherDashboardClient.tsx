@@ -102,7 +102,7 @@ export default function FatherDashboardClient({
 
             <div className="min-w-0">
               <h1 className="text-[clamp(1rem,5vw,1.3rem)] font-black text-slate-900 truncate leading-none">
-                ዐጸደ ንስሐ
+                አጸደ ንሰሐ
               </h1>
               <p className="text-[8px] font-bold text-amber-700 uppercase tracking-[0.25em] truncate">
                 መንፈሳዊ መዝገብ

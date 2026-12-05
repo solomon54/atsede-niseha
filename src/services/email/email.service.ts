@@ -19,7 +19,7 @@ const BREVO_API_KEY = process.env.BREVO_API_KEY?.trim();
 const BREVO_SENDER_EMAIL =
   process.env.BREVO_SENDER_EMAIL?.trim() || "atsedenis@gmail.com";
 const BREVO_SENDER_NAME =
-  process.env.BREVO_SENDER_NAME?.trim() || "ዐጸደ ንስሐ";
+  process.env.BREVO_SENDER_NAME?.trim() || "አጸደ ንሰሐ";
 
 export type EmailDeliverabilityCode =
   | EmailValidationCode
@@ -139,7 +139,7 @@ export async function sendChildRegistrationEmail(
 
   const htmlContent = `
     <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; background-color: #fdfcf6; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0;">
-      <h2 style="color: #0f172a; text-align: center; font-size: 24px;">ዐጸደ ንስሐ</h2>
+      <h2 style="color: #0f172a; text-align: center; font-size: 24px;">አጸደ ንሰሐ</h2>
       <p style="text-align: center; color: #b45309; font-size: 12px; letter-spacing: 2px; text-transform: uppercase;">Ecclesiastical Gateway</p>
 
       <hr style="border-color: #fef3c7; margin: 20px 0;" />
@@ -148,7 +148,7 @@ export async function sendChildRegistrationEmail(
         የተከበሩ <strong>${childName}</strong>፣
       </p>
       <p style="color: #334155; font-size: 16px; line-height: 1.6;">
-        በአባታችን <strong>${fatherName}</strong> የንስሐ ልጅ ሆነው ስለተመዘገቡ እንኳን ደስ አለዎት።
+        በአባታችን <strong>${fatherName}</strong> የንሰሐ ልጅ ሆነው ስለተመዘገቡ እንኳን ደስ አለዎት።
         <br />
         ይህ የቃል ኪዳን ቁልፍዎ (Token) ነው። ይህንን ቁልፍ በመጠቀም ወደ ሥርዓቱ መግባት ይችላሉ።
       </p>
@@ -179,10 +179,10 @@ export async function sendChildRegistrationEmail(
   `;
 
   const textContent = [
-    `ዐጸደ ንስሐ - መንፈሳዊ የቃል ኪዳን ቁልፍ`,
+    `አጸደ ንሰሐ - መንፈሳዊ የቃል ኪዳን ቁልፍ`,
     ``,
     `የተከበሩ ${childName}፣`,
-    `በአባታችን ${fatherName} የንስሐ ልጅ ሆነው ስለተመዘገቡ እንኳን ደስ አለዎት።`,
+    `በአባታችን ${fatherName} የንሰሐ ልጅ ሆነው ስለተመዘገቡ እንኳን ደስ አለዎት።`,
     ``,
     `የእርስዎ መለያ (TOKEN): ${token}`,
     ``,
@@ -207,7 +207,7 @@ export async function sendChildRegistrationEmail(
         },
         to: [{ email: toEmail, name: childName }],
         subject:
-          "ዐጸደ ንስሐ - መንፈሳዊ የቃል ኪዳን ቁልፍ (Your Spiritual Token)",
+          "አጸደ ንሰሐ - መንፈሳዊ የቃል ኪዳን ቁልፍ (Your Spiritual Token)",
         htmlContent,
         textContent,
       }),

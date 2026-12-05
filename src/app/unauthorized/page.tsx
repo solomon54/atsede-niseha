@@ -103,7 +103,7 @@ function UnauthorizedContent() {
 
       {/* Footer Branding */}
       <p className="mt-6 text-[8px] text-slate-400 font-bold uppercase tracking-[0.3em] opacity-40">
-        አጸደ ንሴህ • Atsede Niseha
+        አጸደ ንሰሐ • Atsede Niseha
       </p>
     </div>
   );

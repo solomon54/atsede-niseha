@@ -32,13 +32,13 @@ const ethiopic = Noto_Sans_Ethiopic({
 
 /* ---------- METADATA ---------- */
 export const metadata: Metadata = {
-  title: "ዐጸደ ንስሐ | Atsede Niseha",
+  title: "አጸደ ንሰሐ | Atsede Niseha",
   description: "Digital Logistics for the Ethiopian Orthodox Tewahedo Church",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "ዐፀደ ንስሐ",
+    title: "አጸደ ንሰሐ",
   },
   icons: {
     icon: "/assets/icons/favicon-for-app/icon1.png",

@@ -57,7 +57,7 @@ export default function StudentDashboardClient({
               <span className="text-amber-600">{profile.christianName}</span>
             </h1>
             <p className="text-[10px] text-amber-700 font-bold uppercase tracking-[0.3em] mt-2">
-              የአፀደ ንስሐ ተማሪ መግቢያ
+              የአጸደ ንሰሐ ተማሪ መግቢያ
             </p>
           </motion.div>
 

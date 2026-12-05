@@ -95,7 +95,7 @@ export function SanctuaryNavigation() {
           </div>
           <div className="flex flex-col">
             <span className="text-sm font-black text-[#9b2d30] tracking-[0.15em] font-ethiopic leading-tight group-hover:text-[#7a2326] transition-colors">
-              ዐጸደ ንስሐ
+              አጸደ ንሰሐ
             </span>
             <span className="text-[8px] font-bold text-amber-700 uppercase tracking-widest leading-none">
               መንፈሳዊ መዝገብ

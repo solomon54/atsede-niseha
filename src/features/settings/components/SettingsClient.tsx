@@ -311,7 +311,7 @@ export default function SettingsClient({ role, uid, email }: Props) {
         <SanctuarySurface className="p-4 sm:p-5">
           <div className="space-y-1 text-center">
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-              ዐጸደ ንስሐ
+              አጸደ ንሰሐ
             </p>
             <p className="text-[9px] text-slate-300">
               Atsede Niseha · v1.0 · EOTC Digital Sanctuary

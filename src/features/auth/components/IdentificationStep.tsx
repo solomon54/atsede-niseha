@@ -76,7 +76,7 @@ export default function IdentificationStep({ onSuccess }: Props) {
 
           <div className="space-y-0.5 md:space-y-1">
             <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight font-ethiopic">
-              ዐጸደ ንስሐ
+              አጸደ ንሰሐ
             </h1>
             <p className="text-[8px] md:text-[10px] text-amber-700 font-black uppercase tracking-[0.3em] md:tracking-[0.4em]">
               Ecclesiastical Gateway
@@ -147,7 +147,7 @@ export default function IdentificationStep({ onSuccess }: Props) {
         <div className="px-10 text-center pb-6 md:pb-0">
           <p className="text-[9px] md:text-[10px] text-slate-400 font-bold leading-relaxed uppercase tracking-widest">
             ይህ መለያ በአጥቢያዎ በሚገኝ <br />
-            <span className="text-slate-600">መምህረ ንስሐ ብቻ የሚሰጥ ነው።</span>
+            <span className="text-slate-600">መምህረ ንሰሐ ብቻ የሚሰጥ ነው።</span>
           </p>
           {eotcUid && (
             <button
