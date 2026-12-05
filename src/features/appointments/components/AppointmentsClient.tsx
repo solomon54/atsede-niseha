@@ -300,6 +300,7 @@ export default function AppointmentsClient({ role, uid, familyId }: Props) {
   });
   const [rescheduleTime, setRescheduleTime] = useState<EthiopianClockTime>(defaultFutureTime());
   const [confirmAction, setConfirmAction] = useState<AppointmentAction | null>(null);
+  const [replyNote, setReplyNote] = useState("");
 
   const refreshOutbox = useCallback(async () => {
     if (!uid) return [];
@@ -769,13 +770,17 @@ export default function AppointmentsClient({ role, uid, familyId }: Props) {
           rescheduleDate,
           rescheduleTime
         ).toISOString();
-        await performAction(appointment, "RESCHEDULE", { scheduledAt });
+        await performAction(appointment, "RESCHEDULE", {
+          scheduledAt,
+          message: replyNote.trim() || undefined,
+        });
         setRescheduleOpen(false);
+        setReplyNote("");
       } catch {
         setActionMessage("ቀን/ሰዓቱ ትክክል አይደለም።");
       }
     },
-    [performAction, rescheduleDate, rescheduleTime]
+    [performAction, rescheduleDate, rescheduleTime, replyNote]
   );
 
   const markOneRead = useCallback(async (id: string) => {
@@ -1315,6 +1320,8 @@ export default function AppointmentsClient({ role, uid, familyId }: Props) {
             rescheduleOpen={rescheduleOpen}
             rescheduleDate={rescheduleDate}
             rescheduleTime={rescheduleTime}
+            replyNote={replyNote}
+            onReplyNote={setReplyNote}
             confirmAction={confirmAction}
             onCloseReschedule={() => setRescheduleOpen(false)}
             onRescheduleDate={setRescheduleDate}
@@ -1329,7 +1336,8 @@ export default function AppointmentsClient({ role, uid, familyId }: Props) {
                 setRescheduleOpen(true);
                 return;
               }
-              if (action === "DECLINE" || action === "CANCEL" || action === "COMPLETE") {
+              if (action === "DECLINE" || action === "CANCEL" || action === "COMPLETE" || action === "CONFIRM") {
+                setReplyNote("");
                 setConfirmAction(action);
                 return;
               }
@@ -1337,9 +1345,14 @@ export default function AppointmentsClient({ role, uid, familyId }: Props) {
             }}
             onConfirmAction={() => {
               if (!detail || !confirmAction) return;
-              performAction(detail.appointment, confirmAction);
+              performAction(detail.appointment, confirmAction, {
+                message: replyNote.trim() || undefined,
+              });
             }}
-            onCancelConfirmAction={() => setConfirmAction(null)}
+            onCancelConfirmAction={() => {
+              setConfirmAction(null);
+              setReplyNote("");
+            }}
             onDismissFailed={async (opId) => {
               await appointmentOfflineService.removeOutboxOperation(uid, opId);
               await refreshOutbox();
@@ -1656,6 +1669,8 @@ function DetailView(props: {
   rescheduleOpen: boolean;
   rescheduleDate: EthiopianDate;
   rescheduleTime: EthiopianClockTime;
+  replyNote: string;
+  onReplyNote: (v: string) => void;
   confirmAction: AppointmentAction | null;
   onCloseReschedule: () => void;
   onRescheduleDate: (d: EthiopianDate) => void;
@@ -1679,6 +1694,8 @@ function DetailView(props: {
     rescheduleOpen,
     rescheduleDate,
     rescheduleTime,
+    replyNote,
+    onReplyNote,
     confirmAction,
     onCloseReschedule,
     onRescheduleDate,
@@ -1732,7 +1749,6 @@ function DetailView(props: {
 
   const iAmPendingResponder = pendingResponder === actor.uid;
   const iAmOriginalRequester = originalRequester === actor.uid;
-  const iAmCurrentProposer = currentProposer === actor.uid;
 
   // The other party's display name
   const otherParty =
@@ -1740,29 +1756,30 @@ function DetailView(props: {
   const otherPartyName = otherParty.displayName || (actor.uid === father.uid ? "ልጅ" : "አባት");
   const otherPartyTitle = otherParty.spiritualTitle;
 
-  // Build the contextual message shown at the top of the action panel
+  // Build the contextual message shown at the top of the action panel.
+  // Includes the concrete appointment details so the responder knows exactly
+  // what they are responding to — not a generic placeholder.
   function buildContextMessage(): { text: string; tone: "info" | "waiting" | "action" | "done" } {
+    const typeLabel = getAppointmentTypeLabel(a.type);
+    const whenLabel = formatEthiopianDateTimeInEAT(a.scheduledAt);
+    const whereLabel = a.location ? `በ${a.location}` : "";
     if (a.status === "REQUESTED") {
       if (iAmPendingResponder) {
-        // I received this request / proposal — I need to respond
-        const senderLabel = iAmCurrentProposer
-          ? otherPartyName  // shouldn't happen but guard
-          : otherPartyName;
         const isRescheduleProposal = !iAmOriginalRequester && currentProposer !== originalRequester;
         if (isRescheduleProposal) {
           return {
-            text: `${senderLabel} አዲስ ቀጠሮ ሰዓት አቅርበዋል። ምላሽዎን ይስጡ።`,
+            text: `${otherPartyName} ሌላ ሰዓት አቅርበዋል — ${typeLabel}፣ ${whenLabel} ${whereLabel}። ምላሽዎን ይስጡ።`,
             tone: "action",
           };
         }
         return {
-          text: `${senderLabel} ቀጠሮ ጠይቀዋል። ምላሽዎን ይስጡ።`,
+          text: `${otherPartyName} ${typeLabel} ጠይቀዋል — ${whenLabel} ${whereLabel}። ምላሽዎን ይስጡ።`,
           tone: "action",
         };
       } else {
         // I sent this — waiting for the other party
         return {
-          text: `${otherPartyName} ምላሽ ይሰጣሉ።`,
+          text: `${whenLabel} ${whereLabel} ላይ የጠየቁት ${typeLabel} — ${otherPartyName} ምላሽ ይሰጣሉ።`,
           tone: "waiting",
         };
       }
@@ -1805,26 +1822,36 @@ function DetailView(props: {
     }
   }
 
-  // Per-action confirmation copy — contextual and respectful
+  // Per-action confirmation copy — includes the actual appointment details so
+  // the responding party knows exactly what they are responding to.
   function getConfirmDialogCopy(action: AppointmentAction): { title: string; body: string; confirmLabel: string } {
+    const typeLabel = getAppointmentTypeLabel(a.type);
+    const whenLabel = formatEthiopianDateTimeInEAT(a.scheduledAt);
+    const whereLabel = a.location ? `በ${a.location}` : "";
     switch (action) {
       case "DECLINE":
         return {
-          title: "ቀጠሮው አልተቀበለም",
-          body: `ከ${otherPartyName} የደረሰዎትን የቀጠሮ ጥያቄ አልቀበልም ብለው ምላሽ ሊሰጡ ነው። ቀጠሮው "ተቀባይነት አላገኘም" ይሆናል።`,
+          title: "ቀጠሮውን አልቀበልም",
+          body: `${typeLabel} — ${whenLabel} ${whereLabel} ላይ ${otherPartyName} የጠየቁትን ቀጠሮ አልቀበልም ሲሉ ምላሽ ሊሰጡ ነው። ለ${otherPartyName} ምክንያቱን መግለጥ ይችላሉ።`,
           confirmLabel: "አልቀበልም",
         };
       case "CANCEL":
         return {
-          title: "ቀጠሮው ተሰርዟል",
-          body: "ይህን ቀጠሮ ሰርዘው ለ" + otherPartyName + " ማሳወቅ ይፈልጋሉ?",
+          title: "ቀጠሮውን ሰርዝ",
+          body: `${typeLabel} — ${whenLabel} ${whereLabel} የተያዘውን ቀጠሮ ሰርዘው ${otherPartyName}ን ማሳወቅ ይፈልጋሉ?`,
           confirmLabel: "አዎ፣ ሰርዝ",
         };
       case "COMPLETE":
         return {
-          title: "ቀጠሮው ተጠናቋል",
-          body: `ከ${otherPartyName} ጋር ያለው ቀጠሮ ተጠናቋል ብለው ሊያስቀምጡ ነው። ይህ ቀጠሮ ወደ ታሪክ ይሸጋገራል።`,
-          confirmLabel: "አዎ፣ ተጠናቋል",
+          title: "ቀጠሮው ተጠናቀቀ",
+          body: `ከ${otherPartyName} ጋር ${whenLabel} ${whereLabel} የተካሄደው ${typeLabel} ተጠናቋል ብለው ሊያስቀምጡ ነው። ይህ ወደ መንፈሳዊ ታሪክ ይሸጋገራል።`,
+          confirmLabel: "አዎ፣ ተጠናቀቀ",
+        };
+      case "CONFIRM":
+        return {
+          title: "ቀጠሮውን ይቀበሉ",
+          body: `${typeLabel} — ${whenLabel} ${whereLabel} የቀረበውን ቀጠሮ በመቀበል ላይ ነው። ${otherPartyName} ምላሽ ይደርሳቸዋል።`,
+          confirmLabel: "አዎ፣ ተቀበልኩ",
         };
       default:
         return { title: "ማረጋገጫ", body: "ቀጠሮውን መቀየር ይፈልጋሉ?", confirmLabel: "አረጋግጥ" };
@@ -2031,9 +2058,13 @@ function DetailView(props: {
                 </button>
               )}
 
-              {/* Secondary actions — RESCHEDULE + COMPLETE */}
+              {/* Secondary actions — shown when the appointment is CONFIRMED
+                  (no CONFIRM/DECLINE row). RESCHEDULE on REQUESTED is
+                  already rendered as the counter-propose button above. */}
               <div className="flex flex-wrap gap-2">
-                {actions.includes("RESCHEDULE") && (
+                {actions.includes("RESCHEDULE") &&
+                  !actions.includes("CONFIRM") &&
+                  !actions.includes("DECLINE") && (
                   <button
                     type="button"
                     onClick={() => onAction("RESCHEDULE")}
@@ -2100,6 +2131,25 @@ function DetailView(props: {
                   </p>
                   <EthiopianDateInput value={rescheduleDate} onChange={onRescheduleDate} allowFutureYears={3} />
                   <EthiopianTimeInput value={rescheduleTime} onChange={onRescheduleTime} />
+
+                  {/* Reply note — the reason/blessing for the new proposal */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-black uppercase tracking-widest text-amber-700">
+                      ለ{otherPartyName} መልእክት (አማራጭ)
+                    </label>
+                    <textarea
+                      value={replyNote}
+                      onChange={(e) => onReplyNote(e.target.value)}
+                      rows={2}
+                      maxLength={300}
+                      placeholder="ለምሳሌ፡ ከጊዜው በፊት አቅርበሁልዎታለሁ፣ ይቅርታ የሚያስፈልገኝ ሰዓት ነው…"
+                      className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400/40 resize-none"
+                    />
+                    <p className="text-[10px] text-amber-600/70">
+                      {replyNote.length}/300
+                    </p>
+                  </div>
+
                   <div className="flex gap-2 justify-end pt-1">
                     <button
                       type="button"
@@ -2151,6 +2201,30 @@ function DetailView(props: {
                 <div className="pt-2 sm:pt-0">
                   <h3 className="font-black text-slate-900 text-base">{copy.title}</h3>
                   <p className="text-sm text-slate-600 mt-2 leading-relaxed">{copy.body}</p>
+
+                  {/* Reply note — optional message delivered with the response */}
+                  <div className="mt-3 space-y-1">
+                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                      ለ{otherPartyName} መልእክት (አማራጭ)
+                    </label>
+                    <textarea
+                      value={replyNote}
+                      onChange={(e) => onReplyNote(e.target.value)}
+                      rows={2}
+                      maxLength={300}
+                      placeholder={
+                        confirmAction === "CONFIRM"
+                          ? "ለምሳሌ፡ በሰላም ተቀበልኩ፤ ከቅዳሴ በኋላ እገናኛለሁ…"
+                          : confirmAction === "DECLINE"
+                          ? "ለምሳሌ፡ በዚያ ቀን የቅዱስ ቄርሎስ በዓል ነው፤ ሌላ ቀን ይቻላል…"
+                          : confirmAction === "CANCEL"
+                          ? "ለምሳሌ፡ ምክንያት የተያዘ ነው፤ ይቅርታ…"
+                          : "ለምሳሌ፡ በሰላም ተጠናቀቀ፤ እግዜር ይመስገን…"
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/40 resize-none"
+                    />
+                    <p className="text-[10px] text-slate-400">{replyNote.length}/300</p>
+                  </div>
                 </div>
                 <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-1">
                   <button
@@ -2166,7 +2240,9 @@ function DetailView(props: {
                     disabled={!!actionBusy}
                     className={cn(
                       "w-full sm:w-auto px-5 py-3 rounded-2xl text-sm font-black text-white disabled:opacity-60 active:scale-[0.98] transition-transform",
-                      confirmAction === "COMPLETE" ? "bg-emerald-700" : "bg-red-700"
+                      confirmAction === "COMPLETE" || confirmAction === "CONFIRM"
+                        ? "bg-emerald-700"
+                        : "bg-red-700"
                     )}
                   >
                     {actionBusy ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : copy.confirmLabel}

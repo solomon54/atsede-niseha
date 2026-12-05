@@ -262,21 +262,37 @@ export function applyAppointmentAction(
     case "CONFIRM":
       next.status = "CONFIRMED";
       next.pendingResponseFrom = undefined;
+      if (input.message !== undefined && input.message.trim()) {
+        next.message = input.message.trim();
+        next.logisticsNote = next.message;
+      }
       break;
 
     case "DECLINE":
       next.status = "DECLINED";
       next.pendingResponseFrom = undefined;
+      if (input.message !== undefined && input.message.trim()) {
+        next.message = input.message.trim();
+        next.logisticsNote = next.message;
+      }
       break;
 
     case "CANCEL":
       next.status = "CANCELLED";
       next.pendingResponseFrom = undefined;
+      if (input.message !== undefined && input.message.trim()) {
+        next.message = input.message.trim();
+        next.logisticsNote = next.message;
+      }
       break;
 
     case "COMPLETE":
       next.status = "COMPLETED";
       next.pendingResponseFrom = undefined;
+      if (input.message !== undefined && input.message.trim()) {
+        next.message = input.message.trim();
+        next.logisticsNote = next.message;
+      }
       break;
 
     case "RESCHEDULE": {
