@@ -40,7 +40,7 @@ export const APPOINTMENT_STATUS_TERMS: Record<
 > = {
   REQUESTED: {
     label: "ተጠይቋል",
-    description: "የቀጠሮ ጥያቄው ተልኳል፤ የሌላው ወገን ምላሽ ይጠበቃል።",
+    description: "የቀጠሮ ጥያቄው ተልኳል፤ የሌላው ወገን ምላሽ ይሰጣሉ።",
     tone: "pending",
   },
   CONFIRMED: {
@@ -130,9 +130,9 @@ export const APPOINTMENT_SYNC_FEEDBACK = {
   confirmed: "እርምጃው በአገልጋይ ተመዝግቧል።",
   confirmedDetail: "እርምጃው በአገልጋይ ላይ ተቀብሏል።",
   queuedOffline: "በመስመር ውጭ ተቀምጧል",
-  queuedOfflineDetail: "እርምጃው ሲገናኙ ይላካል፤ በአገልጋይ ላይ ገና አልተመዘገበም።",
+  queuedOfflineDetail: "እርምጃው ሲገናኙ ይላካል፤ በሲስተም ላይ አልተስተካከለም።",
   queuedWaiting: "ለማመሳሰል በመጠበቅ ላይ",
-  queuedWaitingDetail: "እርምጃው በአገልጋይ ላይ ገና አልተመዘገበም።",
+  queuedWaitingDetail: "እርምጃው በሲስተም ላይ አልተስተካከለም።",
   sending: "በመላክ ላይ",
   sendingDetail: "እርምጃው ወደ አገልጋይ በመላክ ላይ ነው።",
   retryWaiting: "ለድጋሚ ሙከራ በመጠበቅ ላይ",
@@ -182,10 +182,10 @@ export function getAppointmentWaitingLabel(
 ): string {
   if (record.status === "REQUESTED") {
     const pendingResponder = record.pendingResponseFrom;
-    if (!pendingResponder) return "ምላሽ ይጠበቃል";
+    if (!pendingResponder) return "ምላሽ ይስጡ";
     return pendingResponder === viewerUid
-      ? "እርስዎ ምላሽ መስጠት ይኖርብዎታል"
-      : "የሌላው ወገን ምላሽ ይጠበቃል";
+      ? "ምላሽ ይስጡ"
+      : "ምላሽ ይሰጣሉ";
   }
   if (record.status === "CONFIRMED") {
     return "ቀጠሮው ተረጋግጧል";

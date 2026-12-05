@@ -7,17 +7,21 @@ import {
   Bell,
   CalendarClock,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Loader2,
   MapPin,
+  MessageCircle,
   MessageSquare,
   Plus,
   RefreshCw,
+  Send,
   User,
   WifiOff,
   X,
+  XCircle,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -70,10 +74,8 @@ import {
   getAppointmentSyncFeedback,
 } from "@/shared/domain/appointments/syncFeedback";
 import {
-  APPOINTMENT_IDENTITY_ROLE_TERMS,
   APPOINTMENT_OFFLINE_CREATE_MESSAGE,
   APPOINTMENT_SYNC_FEEDBACK,
-  formatAppointmentEvent,
   getAppointmentStatusLabel,
   getAppointmentTypeLabel,
 } from "@/shared/domain/appointments/terminology";
@@ -1017,14 +1019,22 @@ export default function AppointmentsClient({ role, uid, familyId }: Props) {
     const obFeedback = ob ? getAppointmentSyncFeedback({ row: ob, isOnline }) : null;
     const isOverdue = isConfirmedOverdue(a, nowIso);
     const needsMyResponse = a.status === "REQUESTED" && a.pendingResponseFrom === uid;
+    const iAmSender = a.pendingResponseFrom !== uid && a.status === "REQUESTED";
     const child = children.find((c) => c.uid === a.childUid);
+    // For the list card, describe the other party for the current viewer
+    const otherName =
+      role === "FATHER"
+        ? child?.displayName || getChildDisplayName(a)
+        : getFatherDisplayName(a);
     return (
       <button
         type="button"
         onClick={() => openAppointment(a.id, a.childUid)}
         className={cn(
-          "w-full text-left rounded-2xl border bg-white p-4 sm:p-5 shadow-sm hover:shadow-md transition-shadow focus:outline-none focus:ring-2 focus:ring-amber-400/40",
-          obFeedback?.tone === "attention"
+          "w-full text-left rounded-2xl border bg-white p-4 shadow-sm active:scale-[0.99] transition-transform focus:outline-none focus:ring-2 focus:ring-amber-400/40",
+          needsMyResponse
+            ? "border-amber-300"
+            : obFeedback?.tone === "attention"
             ? "border-red-200"
             : "border-slate-200"
         )}
@@ -1034,57 +1044,58 @@ export default function AppointmentsClient({ role, uid, familyId }: Props) {
             <Avatar
               name={child?.displayName || getChildDisplayName(a)}
               photoUrl={child?.photoUrl}
-              size={40}
+              size={44}
             />
           )}
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-black text-[#9b2d30]">
+              <span className="text-xs font-black text-[#9b2d30]">
                 {getAppointmentTypeLabel(a.type)}
               </span>
               <span
                 className={cn(
-                  "text-[10px] font-bold px-2 py-0.5 rounded-full border",
+                  "text-[11px] font-bold px-2.5 py-0.5 rounded-full border",
                   statusBadgeClass(a.status)
                 )}
               >
                 {getAppointmentStatusLabel(a.status)}
               </span>
               {isOverdue && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-orange-50 text-orange-700 border-orange-200">
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border bg-orange-50 text-orange-700 border-orange-200">
                   ጊዜው አልፏል
                 </span>
               )}
               {needsMyResponse && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-blue-50 text-blue-700 border-blue-200">
-                  ምላሽ ይጠበቃል
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border bg-amber-100 text-amber-900 border-amber-300">
+                  ምላሽ ይስጡ
+                </span>
+              )}
+              {iAmSender && a.status === "REQUESTED" && (
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border bg-blue-50 text-blue-700 border-blue-200">
+                  ምላሽ ይሰጣሉ
                 </span>
               )}
               {ob && renderOutboxBadge(a.id)}
             </div>
             <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-              <User className="w-3.5 h-3.5 text-slate-400" />
-              <span className="truncate">
-                {role === "FATHER"
-                  ? child?.displayName || getChildDisplayName(a)
-                  : getFatherDisplayName(a)}
-              </span>
+              <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="truncate">{otherName}</span>
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-600">
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
+            <div className="flex items-center gap-1.5 text-sm text-slate-600">
+              <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span>{formatEthiopianDateTimeInEAT(a.scheduledAt)}</span>
             </div>
             {a.location && (
               <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <span className="truncate">{a.location}</span>
               </div>
             )}
             {obFeedback?.tone === "attention" && ob?.lastError && (
-              <p className="text-[11px] text-red-700 mt-1">{ob.lastError}</p>
+              <p className="text-xs text-red-700 mt-1">{ob.lastError}</p>
             )}
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-300 shrink-0 mt-1" />
+          <ChevronRight className="w-5 h-5 text-slate-300 shrink-0 mt-1" />
         </div>
       </button>
     );
@@ -1435,12 +1446,12 @@ function FatherOverview({
                       <div className="mt-2 flex flex-wrap gap-2">
                         {needs && (
                           <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
-                            ምላሽ ይጠበቃል: {item.attentionNeeded}
+                            ምላሽ ይስጡ: {item.attentionNeeded}
                           </span>
                         )}
                         {waitingChild && !needs && (
                           <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
-                            የልጅ ምላሽ ይጠበቃል
+                            ልጅ ምላሽ ይሰጣሉ
                           </span>
                         )}
                         {upcomingCount > 0 && (
@@ -1706,19 +1717,126 @@ function DetailView(props: {
   const identity = getAppointmentIdentityDisplay(a, participants);
   const subject = identity.subject;
   const father = participants.father;
-  const identityRolesByUid = new Map(
-    identity.groups.map((group) => [
-      group.participant.uid,
-      group.roles
-        .map((role) => APPOINTMENT_IDENTITY_ROLE_TERMS[role])
-        .join(" · "),
-    ])
-  );
   const actions = outboxRow ? [] : detail.availableActions || getAvailableAppointmentActions(a, actor);
   const outboxFeedback = outboxRow
     ? getAppointmentSyncFeedback({ row: outboxRow, isOnline })
     : null;
   const isOverdue = isConfirmedOverdue(a, getNowIso());
+
+  // ---- Role-aware context ----
+  // isSender: the current user is the one who sent/proposed the current state
+  // isReceiver: the current user is the one who must respond
+  const pendingResponder = a.pendingResponseFrom;
+  const originalRequester = a.originalRequesterUid;
+  const currentProposer = a.currentProposerUid;
+
+  const iAmPendingResponder = pendingResponder === actor.uid;
+  const iAmOriginalRequester = originalRequester === actor.uid;
+  const iAmCurrentProposer = currentProposer === actor.uid;
+
+  // The other party's display name
+  const otherParty =
+    actor.uid === father.uid ? subject : father;
+  const otherPartyName = otherParty.displayName || (actor.uid === father.uid ? "ልጅ" : "አባት");
+  const otherPartyTitle = otherParty.spiritualTitle;
+
+  // Build the contextual message shown at the top of the action panel
+  function buildContextMessage(): { text: string; tone: "info" | "waiting" | "action" | "done" } {
+    if (a.status === "REQUESTED") {
+      if (iAmPendingResponder) {
+        // I received this request / proposal — I need to respond
+        const senderLabel = iAmCurrentProposer
+          ? otherPartyName  // shouldn't happen but guard
+          : otherPartyName;
+        const isRescheduleProposal = !iAmOriginalRequester && currentProposer !== originalRequester;
+        if (isRescheduleProposal) {
+          return {
+            text: `${senderLabel} አዲስ ቀጠሮ ሰዓት አቅርበዋል። ምላሽዎን ይስጡ።`,
+            tone: "action",
+          };
+        }
+        return {
+          text: `${senderLabel} ቀጠሮ ጠይቀዋል። ምላሽዎን ይስጡ።`,
+          tone: "action",
+        };
+      } else {
+        // I sent this — waiting for the other party
+        return {
+          text: `${otherPartyName} ምላሽ ይሰጣሉ።`,
+          tone: "waiting",
+        };
+      }
+    }
+    if (a.status === "CONFIRMED") {
+      if (isOverdue) {
+        return { text: "የቀጠሮ ሰዓቱ አልፏል። ሁኔታውን ይፈትሹ።", tone: "info" };
+      }
+      return { text: "ቀጠሮው ተረጋግጧል። ሁለቱም ወገኖች ተስማምተዋል።", tone: "done" };
+    }
+    if (a.status === "DECLINED") {
+      return { text: "ቀጠሮው ተቀባይነት አላገኘም።", tone: "info" };
+    }
+    if (a.status === "CANCELLED") {
+      return { text: "ቀጠሮው ተሰርዟል።", tone: "info" };
+    }
+    if (a.status === "COMPLETED") {
+      return { text: "ቀጠሮው ተጠናቋል። ስለ ትብብርዎ እናመሰግናለን።", tone: "done" };
+    }
+    return { text: "", tone: "info" };
+  }
+
+  const ctx = buildContextMessage();
+
+  // Per-action labels that feel natural and respectful, not just command verbs
+  function getActionLabel(action: AppointmentAction): string {
+    switch (action) {
+      case "CONFIRM":
+        return iAmPendingResponder ? "ቀጠሮዉን ይቀበሉ" : "አረጋግጥ";
+      case "DECLINE":
+        return "ቀጠሮውን አልቀበልም";
+      case "RESCHEDULE":
+        return "ሌላ ሰዓት ጠይቅ";
+      case "CANCEL":
+        return "ቀጠሮውን ሰርዝ";
+      case "COMPLETE":
+        return "ቀጠሮው ተጠናቋል ምልክት አድርግ";
+    }
+  }
+
+  // Per-action confirmation copy — contextual and respectful
+  function getConfirmDialogCopy(action: AppointmentAction): { title: string; body: string; confirmLabel: string } {
+    switch (action) {
+      case "DECLINE":
+        return {
+          title: "ቀጠሮው አልተቀበለም",
+          body: `ከ${otherPartyName} የደረሰዎትን የቀጠሮ ጥያቄ አልቀበልም ብለው ምላሽ ሊሰጡ ነው። ቀጠሮው "ተቀባይነት አላገኘም" ይሆናል።`,
+          confirmLabel: "አልቀበልም",
+        };
+      case "CANCEL":
+        return {
+          title: "ቀጠሮው ተሰርዟል",
+          body: "ይህን ቀጠሮ ሰርዘው ለ" + otherPartyName + " ማሳወቅ ይፈልጋሉ?",
+          confirmLabel: "አዎ፣ ሰርዝ",
+        };
+      case "COMPLETE":
+        return {
+          title: "ቀጠሮው ተጠናቋል",
+          body: `ከ${otherPartyName} ጋር ያለው ቀጠሮ ተጠናቋል ብለው ሊያስቀምጡ ነው። ይህ ቀጠሮ ወደ ታሪክ ይሸጋገራል።`,
+          confirmLabel: "አዎ፣ ተጠናቋል",
+        };
+      default:
+        return { title: "ማረጋገጫ", body: "ቀጠሮውን መቀየር ይፈልጋሉ?", confirmLabel: "አረጋግጥ" };
+    }
+  }
+
+  const ctxBannerClass =
+    ctx.tone === "action"
+      ? "bg-amber-50 border-amber-200 text-amber-900"
+      : ctx.tone === "waiting"
+      ? "bg-blue-50 border-blue-200 text-blue-900"
+      : ctx.tone === "done"
+      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+      : "bg-slate-50 border-slate-200 text-slate-700";
 
   return (
     <div className="space-y-4">
@@ -1749,49 +1867,64 @@ function DetailView(props: {
       ) : null}
 
       {actionMessage && (
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-          {actionMessage}
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{actionMessage}</span>
         </div>
       )}
 
-      <SanctuarySurface className="p-5 space-y-4">
+      {/* ── Appointment info card ── */}
+      <SanctuarySurface className="p-5 space-y-5">
+        {/* Header: type + status */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-black text-[#9b2d30]">
+          <span className="text-base font-black text-[#9b2d30]">
             {getAppointmentTypeLabel(a.type)}
           </span>
           <span
             className={cn(
-              "text-[11px] font-bold px-2.5 py-1 rounded-full border",
+              "text-xs font-bold px-3 py-1 rounded-full border",
               statusBadgeClass(a.status)
             )}
           >
             {getAppointmentStatusLabel(a.status)}
           </span>
           {isOverdue && (
-            <span className="text-[11px] font-bold px-2.5 py-1 rounded-full border bg-orange-50 text-orange-700 border-orange-200">
+            <span className="text-xs font-bold px-3 py-1 rounded-full border bg-orange-50 text-orange-700 border-orange-200">
               ጊዜው አልፏል
             </span>
           )}
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-3">
-          <PartyBlock
-            label="አባት"
+        {/* Parties — conversation-bubble style */}
+        <div className="space-y-3">
+          {/* Sender / requester bubble */}
+          <ConversationPartyCard
             party={father}
-            rolesLabel={identityRolesByUid.get(father.uid)}
-            highlight={actor.role === "FATHER"}
+            isMe={actor.uid === father.uid}
+            roleLabel="አባት"
+            isSender={iAmOriginalRequester ? actor.uid === father.uid : originalRequester === father.uid}
+            isPendingResponder={pendingResponder === father.uid}
+            status={a.status}
           />
-          <PartyBlock
-            label="ልጅ (ርዕሰ ጉዳይ)"
+          <div className="flex items-center gap-2 px-2">
+            <div className="flex-1 h-px bg-slate-100" />
+            <Send className="w-3 h-3 text-slate-300 rotate-[-45deg]" />
+            <div className="flex-1 h-px bg-slate-100" />
+          </div>
+          <ConversationPartyCard
             party={subject}
-            rolesLabel={identityRolesByUid.get(subject.uid)}
-            highlight={actor.role === "STUDENT"}
+            isMe={actor.uid === subject.uid}
+            roleLabel="ልጅ"
+            isSender={iAmOriginalRequester ? actor.uid === subject.uid : originalRequester === subject.uid}
+            isPendingResponder={pendingResponder === subject.uid}
+            status={a.status}
           />
         </div>
 
-        <div className="space-y-2 text-sm">
+        {/* Schedule + details */}
+        <div className="rounded-2xl bg-slate-50 border border-slate-100 divide-y divide-slate-100">
           <InfoRow icon={<CalendarClock className="w-4 h-4" />} label="ቀን / ሰዓት">
-            {formatEthiopianDateTimeInEAT(a.scheduledAt)}
+            <span className="font-bold text-slate-900">{formatEthiopianDateTimeInEAT(a.scheduledAt)}</span>
           </InfoRow>
           {a.location && (
             <InfoRow icon={<MapPin className="w-4 h-4" />} label="ቦታ">
@@ -1804,11 +1937,22 @@ function DetailView(props: {
             </InfoRow>
           )}
           <InfoRow icon={<Clock className="w-4 h-4" />} label="የተፈጠረበት">
-            {formatEthiopianDateTimeInEAT(a.createdAt)}
+            <span>
+              {formatEthiopianDateTimeInEAT(a.createdAt)}
+              {a.createdByRole && (
+                <span className="text-slate-500">
+                  {" "}— {a.createdByRole === "FATHER"
+                    ? (father.spiritualTitle ? `${father.spiritualTitle} ${father.displayName}` : father.displayName)
+                    : (subject.spiritualTitle ? `${subject.spiritualTitle} ${subject.displayName}` : subject.displayName)}
+                </span>
+              )}
+            </span>
           </InfoRow>
-          <InfoRow icon={<Clock className="w-4 h-4" />} label="የተዘመነበት">
-            {formatEthiopianDateTimeInEAT(a.updatedAt)}
-          </InfoRow>
+          {a.updatedAt !== a.createdAt && (
+            <InfoRow icon={<Clock className="w-4 h-4" />} label="የተስተካከለ">
+              {formatEthiopianDateTimeInEAT(a.updatedAt)}
+            </InfoRow>
+          )}
         </div>
 
         {!a.identityConsistent && (
@@ -1818,150 +1962,258 @@ function DetailView(props: {
         )}
       </SanctuarySurface>
 
-      {actions.length > 0 && (
-        <SanctuarySurface className="p-4 space-y-3">
-          <h3 className="text-sm font-black text-slate-900">የሚፈቀዱ እርምጃዎች</h3>
-          <div className="flex flex-wrap gap-2">
-            {actions.includes("CONFIRM") && (
-              <ActionButton
-                label="ተቀበል"
-                busy={actionBusy === "CONFIRM"}
-                onClick={() => onAction("CONFIRM")}
-                variant="primary"
-              />
-            )}
-            {actions.includes("DECLINE") && (
-              <ActionButton
-                label="አትቀበል"
-                busy={actionBusy === "DECLINE"}
-                onClick={() => onAction("DECLINE")}
-                variant="danger"
-              />
-            )}
-            {actions.includes("RESCHEDULE") && (
-              <ActionButton
-                label="ቀን ቀይር"
-                busy={actionBusy === "RESCHEDULE"}
-                onClick={() => onAction("RESCHEDULE")}
-                variant="secondary"
-              />
-            )}
-            {actions.includes("CANCEL") && (
-              <ActionButton
-                label="ሰርዝ"
-                busy={actionBusy === "CANCEL"}
-                onClick={() => onAction("CANCEL")}
-                variant="danger"
-              />
-            )}
-            {actions.includes("COMPLETE") && (
-              <ActionButton
-                label="ተጠናቋል ምልክት አድርግ"
-                busy={actionBusy === "COMPLETE"}
-                onClick={() => onAction("COMPLETE")}
-                variant="primary"
-              />
-            )}
-          </div>
+      {/* ── Context + action panel ── */}
+      {(ctx.text || actions.length > 0) && (
+        <SanctuarySurface className="overflow-hidden">
+          {/* Context banner */}
+          {ctx.text && (
+            <div className={cn("px-5 py-4 border-b flex items-start gap-3", ctxBannerClass)}>
+              <MessageCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-sm font-bold leading-snug">{ctx.text}</p>
+                {otherPartyTitle && ctx.tone === "action" && (
+                  <p className="text-xs mt-1 opacity-75">{otherPartyName} — {otherPartyTitle}</p>
+                )}
+              </div>
+            </div>
+          )}
 
-          {rescheduleOpen && actions.includes("RESCHEDULE") && (
-            <div className="mt-3 space-y-3 p-4 bg-amber-50 rounded-2xl border border-amber-100">
-              <p className="text-[11px] font-black uppercase tracking-widest text-amber-800">
-                አዲስ ቀን / ሰዓት
-              </p>
-              <EthiopianDateInput value={rescheduleDate} onChange={onRescheduleDate} allowFutureYears={3} />
-              <EthiopianTimeInput value={rescheduleTime} onChange={onRescheduleTime} />
-              <div className="flex gap-2 justify-end">
-                <button type="button" onClick={onCloseReschedule} className="px-4 py-2 rounded-xl text-xs text-slate-600">
-                  ዝጋ
-                </button>
+          {/* Action buttons */}
+          {actions.length > 0 && (
+            <div className="p-4 space-y-3">
+              {/* Primary response actions (CONFIRM / DECLINE) — big touch targets */}
+              {(actions.includes("CONFIRM") || actions.includes("DECLINE")) && (
+                <div className="grid grid-cols-2 gap-3">
+                  {actions.includes("CONFIRM") && (
+                    <button
+                      type="button"
+                      onClick={() => onAction("CONFIRM")}
+                      disabled={!!actionBusy}
+                      className="flex items-center justify-center gap-2 w-full py-4 rounded-2xl bg-emerald-700 text-white text-sm font-black disabled:opacity-60 active:scale-[0.98] transition-transform"
+                    >
+                      {actionBusy === "CONFIRM"
+                        ? <Loader2 className="w-4 h-4 animate-spin" />
+                        : <CheckCircle2 className="w-4 h-4" />}
+                      {getActionLabel("CONFIRM")}
+                    </button>
+                  )}
+                  {actions.includes("DECLINE") && (
+                    <button
+                      type="button"
+                      onClick={() => onAction("DECLINE")}
+                      disabled={!!actionBusy}
+                      className="flex items-center justify-center gap-2 w-full py-4 rounded-2xl bg-white border-2 border-red-200 text-red-700 text-sm font-black disabled:opacity-60 active:scale-[0.98] transition-transform"
+                    >
+                      {actionBusy === "DECLINE"
+                        ? <Loader2 className="w-4 h-4 animate-spin" />
+                        : <XCircle className="w-4 h-4" />}
+                      {getActionLabel("DECLINE")}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Secondary actions — RESCHEDULE + COMPLETE */}
+              <div className="flex flex-wrap gap-2">
+                {actions.includes("RESCHEDULE") && (
+                  <button
+                    type="button"
+                    onClick={() => onAction("RESCHEDULE")}
+                    disabled={!!actionBusy}
+                    className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-bold disabled:opacity-60 active:scale-[0.98] transition-transform"
+                  >
+                    {actionBusy === "RESCHEDULE"
+                      ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      : <CalendarClock className="w-3.5 h-3.5" />}
+                    {getActionLabel("RESCHEDULE")}
+                  </button>
+                )}
+                {actions.includes("COMPLETE") && (
+                  <button
+                    type="button"
+                    onClick={() => onAction("COMPLETE")}
+                    disabled={!!actionBusy}
+                    className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-3 rounded-2xl bg-emerald-700 text-white text-sm font-bold disabled:opacity-60 active:scale-[0.98] transition-transform"
+                  >
+                    {actionBusy === "COMPLETE"
+                      ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      : <Check className="w-3.5 h-3.5" />}
+                    {getActionLabel("COMPLETE")}
+                  </button>
+                )}
+              </div>
+
+              {/* Destructive-only: CANCEL in its own row, less prominent */}
+              {actions.includes("CANCEL") &&
+                !actions.includes("CONFIRM") &&
+                !actions.includes("DECLINE") && (
                 <button
                   type="button"
-                  onClick={onSubmitReschedule}
-                  disabled={actionBusy === "RESCHEDULE"}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-700 text-white text-xs font-bold disabled:opacity-60"
+                  onClick={() => onAction("CANCEL")}
+                  disabled={!!actionBusy}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl border border-red-200 text-red-700 bg-white text-sm font-bold disabled:opacity-60 active:scale-[0.98] transition-transform"
                 >
-                  {actionBusy === "RESCHEDULE" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  አስገባ
+                  {actionBusy === "CANCEL"
+                    ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    : <XCircle className="w-3.5 h-3.5" />}
+                  {getActionLabel("CANCEL")}
                 </button>
-              </div>
+              )}
+              {/* When CANCEL coexists with CONFIRM/DECLINE show it smaller below */}
+              {actions.includes("CANCEL") &&
+                (actions.includes("CONFIRM") || actions.includes("DECLINE")) && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onAction("CANCEL")}
+                    disabled={!!actionBusy}
+                    className="text-xs text-red-600 font-bold underline underline-offset-2 disabled:opacity-60 py-1 px-3"
+                  >
+                    ቀጠሮውን ሰርዝ
+                  </button>
+                </div>
+              )}
+
+              {/* Reschedule inline picker */}
+              {rescheduleOpen && actions.includes("RESCHEDULE") && (
+                <div className="mt-2 space-y-3 p-4 bg-amber-50 rounded-2xl border border-amber-200">
+                  <p className="text-sm font-black text-amber-900">
+                    አዲስ ቀን / ሰዓት ይምረጡ
+                  </p>
+                  <EthiopianDateInput value={rescheduleDate} onChange={onRescheduleDate} allowFutureYears={3} />
+                  <EthiopianTimeInput value={rescheduleTime} onChange={onRescheduleTime} />
+                  <div className="flex gap-2 justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={onCloseReschedule}
+                      className="px-4 py-2.5 rounded-xl text-sm text-slate-600 bg-white border border-slate-200 font-medium"
+                    >
+                      ሰርዝ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onSubmitReschedule}
+                      disabled={actionBusy === "RESCHEDULE"}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-700 text-white text-sm font-bold disabled:opacity-60"
+                    >
+                      {actionBusy === "RESCHEDULE" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      ጥያቄ ላክ
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </SanctuarySurface>
       )}
 
-      <SanctuarySurface className="p-5 space-y-3">
-        <h3 className="text-sm font-black text-slate-900">የቀጠሮ ታሪክ</h3>
-        {detail.events.length === 0 ? (
-          <p className="text-xs text-slate-500">
-            የታሪክ መረጃ አልተገኘም። (የቀድሞ መዝገቦች ሙሉ ታሪክ ላይኖራቸው ይችላል)
-          </p>
-        ) : (
-          <ol className="space-y-3">
-            {detail.events.map((ev) => (
-              <li key={ev.id} className="flex gap-3">
-                <div className="mt-1.5 w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-800">{formatAppointmentEvent(ev)}</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    {formatEthiopianDateTimeInEAT(ev.createdAt)}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        )}
-      </SanctuarySurface>
-
-      {/* Confirm destructive actions */}
+      {/* ── Confirmation dialogs ── */}
       <AnimatePresence>
-        {confirmAction && (
-          <motion.div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            role="dialog"
-            aria-modal="true"
-            aria-label="ማረጋገጫ"
-          >
-            <div className="absolute inset-0 bg-black/40" onClick={onCancelConfirmAction} />
+        {confirmAction && (() => {
+          const copy = getConfirmDialogCopy(confirmAction);
+          return (
             <motion.div
-              className="relative w-full max-w-sm bg-white rounded-2xl p-5 shadow-xl space-y-4"
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              role="dialog"
+              aria-modal="true"
+              aria-label={copy.title}
             >
-              <h3 className="font-black text-slate-900">ማረጋገጫ</h3>
-              <p className="text-sm text-slate-600">
-                {confirmAction === "DECLINE" && "ይህን ቀጠሮ አለመቀበልዎን ያረጋግጡ።"}
-                {confirmAction === "CANCEL" && "ይህን ቀጠሮ መሰረዝዎን ያረጋግጡ።"}
-                {confirmAction === "COMPLETE" && "ቀጠሮው ተጠናቋል ብለው ምልክት ማድረግዎን ያረጋግጡ።"}
-              </p>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={onCancelConfirmAction}
-                  className="px-4 py-2 rounded-xl text-sm text-slate-600 hover:bg-slate-100"
-                >
-                  ተመለስ
-                </button>
-                <button
-                  type="button"
-                  onClick={onConfirmAction}
-                  disabled={!!actionBusy}
-                  className={cn(
-                    "px-4 py-2 rounded-xl text-sm font-bold text-white disabled:opacity-60",
-                    confirmAction === "COMPLETE" ? "bg-emerald-700" : "bg-red-700"
-                  )}
-                >
-                  {actionBusy ? "..." : "አረጋግጥ"}
-                </button>
-              </div>
+              <div className="absolute inset-0 bg-black/50" onClick={onCancelConfirmAction} />
+              <motion.div
+                className="relative w-full sm:max-w-sm bg-white rounded-t-[2rem] sm:rounded-[2rem] p-6 shadow-2xl space-y-4"
+                initial={{ y: 60, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: 60, opacity: 0 }}
+              >
+                {/* Handle indicator for bottom sheet feel */}
+                <div className="absolute top-3 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full bg-slate-200 sm:hidden" />
+                <div className="pt-2 sm:pt-0">
+                  <h3 className="font-black text-slate-900 text-base">{copy.title}</h3>
+                  <p className="text-sm text-slate-600 mt-2 leading-relaxed">{copy.body}</p>
+                </div>
+                <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={onCancelConfirmAction}
+                    className="w-full sm:w-auto px-5 py-3 rounded-2xl text-sm font-bold text-slate-600 bg-slate-100 active:scale-[0.98] transition-transform"
+                  >
+                    ተመለስ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onConfirmAction}
+                    disabled={!!actionBusy}
+                    className={cn(
+                      "w-full sm:w-auto px-5 py-3 rounded-2xl text-sm font-black text-white disabled:opacity-60 active:scale-[0.98] transition-transform",
+                      confirmAction === "COMPLETE" ? "bg-emerald-700" : "bg-red-700"
+                    )}
+                  >
+                    {actionBusy ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : copy.confirmLabel}
+                  </button>
+                </div>
+              </motion.div>
             </motion.div>
-          </motion.div>
-        )}
+          );
+        })()}
       </AnimatePresence>
+    </div>
+  );
+}
+
+function ConversationPartyCard({
+  party,
+  isMe,
+  roleLabel,
+  isSender,
+  isPendingResponder,
+  status,
+}: {
+  party: AppointmentParticipant;
+  isMe: boolean;
+  roleLabel: string;
+  isSender: boolean;
+  isPendingResponder: boolean;
+  status: AppointmentStatus;
+}) {
+  const isActive = status === "REQUESTED";
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-3 p-4 rounded-2xl border",
+        isMe
+          ? "bg-amber-50 border-amber-200"
+          : "bg-slate-50 border-slate-100"
+      )}
+    >
+      <Avatar name={party.displayName} photoUrl={party.photoUrl} size={44} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 flex-wrap">
+          <p className="font-black text-slate-900 text-sm truncate">{party.displayName}</p>
+          {isMe && (
+            <span className="text-[10px] font-bold bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full">
+              እርስዎ
+            </span>
+          )}
+        </div>
+        {party.spiritualTitle && (
+          <p className="text-xs text-slate-500 mt-0.5 truncate">{party.spiritualTitle}</p>
+        )}
+        <p className="text-[11px] font-bold text-slate-400 mt-0.5 uppercase tracking-wide">{roleLabel}</p>
+      </div>
+      {/* Role badge on the right */}
+      {isActive && isSender && (
+        <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700">
+          <Send className="w-3 h-3" /> ጠያቂ
+        </span>
+      )}
+      {isActive && isPendingResponder && (
+        <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800">
+          <MessageCircle className="w-3 h-3" /> ምላሽ ይጠበቃል
+        </span>
+      )}
     </div>
   );
 }
@@ -2009,11 +2261,11 @@ function InfoRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-2.5">
-      <div className="text-slate-400 mt-0.5">{icon}</div>
-      <div>
-        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</p>
-        <p className="text-slate-800 font-medium">{children}</p>
+    <div className="flex items-start gap-3 px-4 py-3">
+      <div className="text-slate-400 mt-0.5 shrink-0">{icon}</div>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-black uppercase tracking-widest text-slate-400">{label}</p>
+        <div className="text-sm text-slate-800 font-medium mt-0.5">{children}</div>
       </div>
     </div>
   );

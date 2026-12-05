@@ -67,6 +67,7 @@ export default function IdentificationStep({ onSuccess }: Props) {
                 src="/assets/images/qdst-bite-krstiyan.jpg"
                 alt="Logo"
                 fill
+                sizes="80px"
                 className="object-cover rounded-full"
                 priority
               />

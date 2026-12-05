@@ -85,6 +85,7 @@ export default function UnifiedGateway() {
                 src="/assets/images/qdst-bite-krstiyan.jpg"
                 alt="Logo"
                 fill
+                sizes="96px"
                 className="object-cover"
                 priority
               />

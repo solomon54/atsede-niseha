@@ -1403,7 +1403,7 @@ function AppointmentRow(props: {
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
             <Text style={{ fontWeight: "900", color: THEME.colors.sacredCrimson, fontSize: 12 }}>{getAppointmentTypeLabel(a.type)}</Text>
             <Chip label={getAppointmentStatusLabel(a.status)} bg={sc.bg} text={sc.text} border={sc.border} />
-            {needsMyResponse ? <Chip label="ምላሽ ይጠበቃል" bg="#EFF6FF" text="#1D4ED8" border="#BFDBFE" /> : null}
+            {needsMyResponse ? <Chip label="ምላሽ ይስጡ" bg="#FEF3C7" text="#92400E" border="#FCD34D" /> : null}
             {overdue ? <Chip label="ጊዜው አልፏል" bg="#FFF7ED" text="#C2410C" border="#FED7AA" /> : null}
             {syncFeedback && syncColors ? (
               <Chip
@@ -1477,8 +1477,8 @@ function FatherOverview(props: {
                   <Text style={{ fontWeight: "900", color: THEME.colors.inkPrimary }}>{item.child.displayName}</Text>
                   {item.child.spiritualTitle ? <Text style={styles.muted}>{item.child.spiritualTitle}</Text> : null}
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                    {needs ? <Chip label={`ምላሽ ይጠበቃል: ${item.attentionNeeded}`} bg={THEME.colors.amberLight} text={THEME.colors.sacredAmber} border={THEME.colors.amberBorder} /> : null}
-                    {!needs && item.awaitingOtherParty > 0 ? <Chip label="የልጅ ምላሽ ይጠበቃል" bg="#EFF6FF" text="#1D4ED8" border="#BFDBFE" /> : null}
+                    {needs ? <Chip label={`ምላሽ ይስጡ: ${item.attentionNeeded}`} bg={THEME.colors.amberLight} text={THEME.colors.sacredAmber} border={THEME.colors.amberBorder} /> : null}
+                    {!needs && item.awaitingOtherParty > 0 ? <Chip label="ልጅ ምላሽ ይሰጣሉ" bg="#EFF6FF" text="#1D4ED8" border="#BFDBFE" /> : null}
                     {upcomingCount > 0 ? <Chip label={`መጪ: ${upcomingCount}`} bg={THEME.colors.successBg} text={THEME.colors.success} border="#A7F3D0" /> : null}
                     {item.total === 0 ? <Text style={styles.muted}>ቀጠሮ የለም</Text> : null}
                   </View>
@@ -1719,7 +1719,7 @@ function DetailView(props: {
         {a.location ? <Info label="ቦታ" value={a.location} icon={<MapPin color={THEME.colors.inkSubtle} size={14} />} /> : null}
         {(a.message || a.logisticsNote) ? <Info label="ማስታወሻ" value={a.message || a.logisticsNote || ""} icon={<MessageSquare color={THEME.colors.inkSubtle} size={14} />} /> : null}
         <Info label="የተፈጠረበት" value={formatEthiopianDateTimeInEAT(a.createdAt)} icon={<Clock color={THEME.colors.inkSubtle} size={14} />} />
-        <Info label="የተዘመነበት" value={formatEthiopianDateTimeInEAT(a.updatedAt)} icon={<Clock color={THEME.colors.inkSubtle} size={14} />} />
+        <Info label="የተስተካከለ" value={formatEthiopianDateTimeInEAT(a.updatedAt)} icon={<Clock color={THEME.colors.inkSubtle} size={14} />} />
 
         {!a.identityConsistent ? (
           <View style={[styles.banner, { backgroundColor: THEME.colors.errorBg, borderColor: THEME.colors.errorBorder, marginTop: 8 }]}>
