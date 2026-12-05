@@ -55,12 +55,19 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Membership is checked by middleware/auth; this enforces call ownership.
-    assertCallActorCanAct({
-      call: existing,
-      actorUid: session.uid,
-      action: "answer",
-    });
+    const isGroupCall = !!existing.isGroup || (existing.notifiedRecipientIds?.length || 0) > 1;
+
+    // For a group call that is already answered, any channel member may join
+    // mid-session — skip the strict participant check in that case.
+    // For direct calls and ringing group calls, enforce the original participant list.
+    const allowMidJoin = isGroupCall && existing.status === "answered";
+    if (!allowMidJoin) {
+      assertCallActorCanAct({
+        call: existing,
+        actorUid: session.uid,
+        action: "answer",
+      });
+    }
 
     const now = Date.now();
     const result = await transitionCallToAnswered({ callId, channelId, actorUid: session.uid, now });

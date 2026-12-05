@@ -45,6 +45,7 @@ import type {
 interface CallContextValue {
   call: ActiveCallState | null;
   participants: CallParticipantView[];
+  dominantSpeaker: string | null;
   localParticipant: CallParticipantView | null;
   connection: "idle" | "connecting" | "connected" | "reconnecting";
   audioBlocked: boolean;
@@ -150,6 +151,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   const [call, setCall] = useState<ActiveCallState | null>(null);
   const callRef = useRef<ActiveCallState | null>(null);
   const [participants, setParticipants] = useState<CallParticipantView[]>([]);
+  const [dominantSpeaker, setDominantSpeaker] = useState<string | null>(null);
   const [connection, setConnection] = useState<CallContextValue["connection"]>("idle");
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<
@@ -355,6 +357,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     roomRef.current = null;
     roomCallIdRef.current = null;
     setParticipants([]);
+    setDominantSpeaker(null);
     setConnection("idle");
     if (roomInstance && roomInstance.state !== "disconnected") {
       try { roomInstance.disconnect(); } catch {}
@@ -457,6 +460,16 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       roomInstance.on(RoomEvent.ParticipantConnected, update);
       roomInstance.on(RoomEvent.ParticipantDisconnected, update);
       roomInstance.on(RoomEvent.ActiveSpeakersChanged, update);
+      // ActiveSpeakersChanged delivers participants sorted loudest-first.
+      // Track the dominant (loudest) remote speaker identity separately so the
+      // UI can pin that tile to the main stage without re-sorting on every render.
+      roomInstance.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+        const firstRemote = speakers.find(
+          (s) => s.identity !== roomInstance.localParticipant?.identity
+        );
+        if (firstRemote) setDominantSpeaker(firstRemote.identity);
+        update();
+      });
       roomInstance.on(RoomEvent.Reconnecting, () => {
         if (mountedRef.current && callRef.current?.callId === active.callId) setConnection("reconnecting");
       });
@@ -984,6 +997,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   const value: CallContextValue = {
     call,
     participants,
+    dominantSpeaker,
     localParticipant: participants.find((p) => p.isLocal) || null,
     connection,
     audioBlocked,

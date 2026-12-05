@@ -28,6 +28,7 @@ export default function LiveKitCallRoom({ channelId }: { channelId: string }) {
   const {
     call,
     participants,
+    dominantSpeaker,
     localParticipant,
     connection,
     duration,
@@ -118,7 +119,14 @@ export default function LiveKitCallRoom({ channelId }: { channelId: string }) {
   }
 
   const remotes = participants.filter((p) => !p.isLocal);
-  const activeSpeaker = remotes.find((p) => p.isSpeaking) || remotes[0] || null;
+  // Pin the dominant (loudest) speaker to the main stage.
+  // dominantSpeaker is the identity of whoever LiveKit last reported as loudest.
+  // Fall back to any currently-speaking participant, then to the first remote.
+  const activeSpeaker =
+    remotes.find((p) => p.identity === dominantSpeaker) ||
+    remotes.find((p) => p.isSpeaking) ||
+    remotes[0] ||
+    null;
   const tray = remotes.filter((p) => p.identity !== activeSpeaker?.identity).slice(0, 6);
   const overflow = remotes.filter((p) => p.identity !== activeSpeaker?.identity).slice(6);
   const statusLabel =

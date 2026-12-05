@@ -52,7 +52,7 @@ const MessagingClient: FC<MessagingClientProps> = ({
     "convos"
   );
 
-  const { startCall } = useCall();
+  const { startCall, call, openCall } = useCall();
 
   // Foreground in-app message banner (web): never expose ciphertext.
   // Show decrypted text only when safely available; otherwise show exactly አዲስ መልዕክት.
@@ -584,7 +584,55 @@ const MessagingClient: FC<MessagingClientProps> = ({
             </div>
           </div>
 
-          {/* TABLET & MOBILE NAVIGATION TABS (visible below xl breakpoint) */}
+          {/* ── ACTIVE GROUP CALL BANNER ──────────────────────────────────
+              Shown when a COMMON_HOUSE call is live on this exact channel.
+              Members who missed the initial ring can tap "ይቀላቀሉ" to join.
+          ── */}
+          {(() => {
+            const isThisChannel =
+              activeConversation &&
+              call &&
+              call.channelId === activeConversation.id &&
+              activeConversation.channel.type === "COMMON_HOUSE" &&
+              (call.phase === "answered" || call.phase === "outgoing" || call.phase === "incoming");
+            if (!isThisChannel) return null;
+            const isAlreadyIn =
+              call.phase === "answered" &&
+              typeof window !== "undefined" &&
+              window.location.pathname.startsWith(`/call/${activeConversation!.id}`);
+            return (
+              <div className="flex items-center gap-2.5 mb-3 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 animate-in fade-in duration-300">
+                <span className="relative flex h-2.5 w-2.5 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-black text-emerald-800 leading-tight">
+                    {call.phase === "answered" ? "ጥሪ በመካሄድ ላይ ነው" : "ጥሪ እየተደወለ ነው…"}
+                  </p>
+                  <p className="text-[10px] text-emerald-600 leading-tight">
+                    {call.peer.name} · {call.phase === "answered" ? "Family conference active" : "Ringing"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (call.phase === "answered") {
+                      openCall();
+                    } else {
+                      void startCall(activeConversation!.id, undefined);
+                    }
+                  }}
+                  className="shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black active:scale-95 transition-all"
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                    <path d="M2 6h8M6 2l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                  </svg>
+                  ይቀላቀሉ
+                </button>
+              </div>
+            );
+          })()}
           <div className="flex xl:hidden bg-slate-100 p-1 rounded-xl mb-3 gap-1">
             <button
               onClick={() => setMobilePane("convos")}

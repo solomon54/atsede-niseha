@@ -51,19 +51,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. When a call is supplied, require participant-level ownership and an
-    // authoritative joinable state. Membership alone is not a call invitation.
+    // 2. When a call is supplied, require an authoritative joinable state.
+    // For group (COMMON_HOUSE) calls that are already answered, any active
+    // channel member may join mid-call — the initial notifiedRecipientIds list
+    // is not the final word on who can participate.
+    // For DIRECT calls, enforce strict participant-level ownership.
     if (callId) {
       const call = await getCallRecord(callId);
       if (!call || call.channelId !== channelId) {
         return NextResponse.json({ error: "Call not found" }, { status: 404 });
       }
-      if (!isCallParticipant(call, session.uid)) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
       if (!isJoinableCallStatus(call.status)) {
         return NextResponse.json({ error: "Call has ended" }, { status: 409 });
       }
+      const isGroupCall = !!call.isGroup || (call.notifiedRecipientIds?.length || 0) > 1;
+      // Direct calls: must be a named participant (caller or notified recipient).
+      // Group calls that are still ringing: same rule — only originally notified
+      // members get the ringing screen. But once answered, the room is open to
+      // all channel members (checked above via memberSnap).
+      if (!isGroupCall || call.status === "ringing") {
+        if (!isCallParticipant(call, session.uid)) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+      }
+      // Group call that is answered: channel membership (checked above) is enough.
     }
 
     // 3. Fetch channel document to enforce participant quotas
