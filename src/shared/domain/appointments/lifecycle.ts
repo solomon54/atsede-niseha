@@ -146,12 +146,17 @@ export function validateAppointmentTransition(
     }
 
     case "RESCHEDULE":
-      if (record.status !== "CONFIRMED") {
+      if (record.status !== "CONFIRMED" && record.status !== "REQUESTED") {
         return {
           ok: false,
           code: "WRONG_STATUS",
-          message: "የተረጋገጠ ቀጠሮ ብቻ አዲስ ሰዓት ሊቀርብለት ይችላል።",
+          message: "የተረጋገጠ ወይም ምላሽ የሚጠበቅ ቀጠሮ ብቻ አዲስ ሰዓት ሊቀርብለት ይችላል።",
         };
+      }
+      // On a REQUESTED appointment only the pending responder may counter-propose.
+      // The original proposer cannot reschedule their own request.
+      if (record.status === "REQUESTED" && getPendingResponder(record) !== actor.uid) {
+        return { ok: false, code: "NOT_PENDING_RESPONDER", message: PENDING_MESSAGE };
       }
       return { ok: true };
 

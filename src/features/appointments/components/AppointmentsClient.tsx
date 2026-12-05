@@ -1795,7 +1795,9 @@ function DetailView(props: {
       case "DECLINE":
         return "ቀጠሮውን አልቀበልም";
       case "RESCHEDULE":
-        return "ሌላ ሰዓት ጠይቅ";
+        return a.status === "REQUESTED" && iAmPendingResponder
+          ? "ሌላ ሰዓት ሀሳብ አቅርብ"
+          : "ሌላ ሰዓት ጠይቅ";
       case "CANCEL":
         return "ቀጠሮውን ሰርዝ";
       case "COMPLETE":
@@ -2011,6 +2013,22 @@ function DetailView(props: {
                     </button>
                   )}
                 </div>
+              )}
+
+              {/* Counter-propose: RESCHEDULE on a REQUESTED appointment shown below CONFIRM/DECLINE */}
+              {actions.includes("RESCHEDULE") &&
+                (actions.includes("CONFIRM") || actions.includes("DECLINE")) && (
+                <button
+                  type="button"
+                  onClick={() => onAction("RESCHEDULE")}
+                  disabled={!!actionBusy}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-bold disabled:opacity-60 active:scale-[0.98] transition-transform"
+                >
+                  {actionBusy === "RESCHEDULE"
+                    ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    : <CalendarClock className="w-3.5 h-3.5" />}
+                  {getActionLabel("RESCHEDULE")}
+                </button>
               )}
 
               {/* Secondary actions — RESCHEDULE + COMPLETE */}
