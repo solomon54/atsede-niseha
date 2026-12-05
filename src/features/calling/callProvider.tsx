@@ -205,12 +205,14 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
   const duration = formatCallDuration(call?.answeredAt || null, now);
 
+  // Only tick the clock while the user is actually on the call route.
+  // Ticking every second re-renders the entire provider tree (the whole app).
   useEffect(() => {
-    if (!call?.answeredAt) return;
+    if (!call?.answeredAt || !isOnCallRoute) return;
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [call?.answeredAt]);
+  }, [call?.answeredAt, isOnCallRoute]);
 
   /* ------------------------------------------------------------------ */
   /* Audio                                                               */
@@ -937,9 +939,12 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       void refreshSubscriptions();
       onConnected = () => void refreshSubscriptions();
       pusher.connection.bind("connected", onConnected);
+      // Poll every 5 minutes instead of 30 seconds. The initial subscription
+      // runs immediately above; Pusher reconnect covers most missed events.
+      // The visibilitychange handler catches tab switches.
       interval = window.setInterval(() => {
         if (document.visibilityState === "visible") void refreshSubscriptions();
-      }, 30_000);
+      }, 5 * 60_000);
       onVisibility = () => {
         if (document.visibilityState === "visible") void refreshSubscriptions();
       };

@@ -220,7 +220,7 @@ export default function LiveKitCallRoom({ channelId }: { channelId: string }) {
         )}
       </main>
 
-      <footer className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-center gap-4 bg-gradient-to-t from-black/95 via-black/60 to-transparent py-5 sm:gap-6">
+      <footer className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-center gap-4 bg-gradient-to-t from-black/95 via-black/60 to-transparent pt-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:gap-6">
         <ControlButton
           onClick={() => void toggleMic()}
           active={!!localParticipant?.isMicrophoneEnabled}

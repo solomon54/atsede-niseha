@@ -144,6 +144,9 @@ export function PortraitPicker({
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) onSelect(f);
+          // Reset so selecting the same file again (or re-selecting after
+          // removal) always fires onChange.
+          e.target.value = "";
         }}
       />
     </div>

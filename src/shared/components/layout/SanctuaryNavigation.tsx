@@ -75,8 +75,8 @@ export function SanctuaryNavigation() {
     return () => { cancelled = true; };
   }, [pathname]);
 
-  // Don't render anything on the gateway page or while loading
-  if (pathname === "/" || sessionState !== "authenticated" || !role) return null;
+  // Don't render anything on the gateway page, loading, or during an active call
+  if (pathname === "/" || pathname.startsWith("/call/") || sessionState !== "authenticated" || !role) return null;
 
   const items = NAVIGATION_ITEMS.filter((item) =>
     (item.roles as string[]).includes(role)

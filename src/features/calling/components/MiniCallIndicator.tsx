@@ -2,17 +2,30 @@
 "use client";
 
 import { ArrowUpRight, PhoneOff, Video } from "lucide-react";
-import React from "react";
+import React, { useEffect, useState } from "react";
 
 import { callRoleLabel } from "@/shared/domain/calling/participantIdentity";
+import { formatCallDuration } from "../callDomain";
 
 import { useCall } from "../callProvider";
 
 /** Persistent return path to the active call while navigating other pages. */
 export function MiniCallIndicator() {
-  const { call, duration, connection, isOnCallRoute, openCall, end } = useCall();
+  const { call, connection, isOnCallRoute, openCall, end } = useCall();
+  const [now, setNow] = useState(() => Date.now());
+
+  // The global provider only ticks its clock on the call route.
+  // This component needs its own clock when it's shown elsewhere.
+  useEffect(() => {
+    if (!call?.answeredAt || isOnCallRoute) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [call?.answeredAt, isOnCallRoute]);
 
   if (!call || call.phase === "incoming" || isOnCallRoute) return null;
+
+  const duration = formatCallDuration(call.answeredAt, now);
 
   const label =
     call.phase === "terminal"
