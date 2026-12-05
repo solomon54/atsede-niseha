@@ -5,7 +5,7 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "አጸደ ንሰሐ",
-    short_name: "ዐ♱ን",
+    short_name: "አጸደ ንሰሐ",
     description: "Spiritual lineage and sacred messaging sanctuary.",
     start_url: "/",
     display: "standalone",

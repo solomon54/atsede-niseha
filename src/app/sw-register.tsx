@@ -2,17 +2,33 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+// Routes where the install/update cards must NOT appear.
+// These are unauthenticated pages — no session, no install prompt.
+const UNAUTHENTICATED_PATHS = ["/", "/login", "/claim", "/unauthorized"];
+
+function isUnauthenticatedRoute(pathname: string): boolean {
+  return (
+    UNAUTHENTICATED_PATHS.includes(pathname) ||
+    pathname.startsWith("/claim") ||
+    pathname.startsWith("/(auth)")
+  );
+}
+
 export function SWRegister() {
+  const pathname = usePathname();
   const [updateReady, setUpdateReady] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
   const [updateDismissed, setUpdateDismissed] = useState(false);
+
+  const isLoggedInRoute = !isUnauthenticatedRoute(pathname);
 
   // ── Service worker registration & update detection ──────────────
   useEffect(() => {
@@ -72,8 +88,8 @@ export function SWRegister() {
     setInstallDismissed(true);
   };
 
-  const showUpdate = updateReady && !updateDismissed;
-  const showInstall = !!installPrompt && !installDismissed && !showUpdate;
+  const showUpdate = updateReady && !updateDismissed && isLoggedInRoute;
+  const showInstall = !!installPrompt && !installDismissed && !showUpdate && isLoggedInRoute;
 
   return (
     <>
