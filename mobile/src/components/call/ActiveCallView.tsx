@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   BackHandler,
   Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   useLocalParticipant,
   useRemoteParticipants,
@@ -79,6 +81,7 @@ export default function ActiveCallView({
   onEndCall,
   onMinimize,
 }: ActiveCallViewProps) {
+  const insets = useSafeAreaInsets();
   const { isMicrophoneEnabled, isCameraEnabled, localParticipant } =
     useLocalParticipant();
   const remoteParticipants = useRemoteParticipants();
@@ -145,7 +148,7 @@ export default function ActiveCallView({
   const overflow = tiles.slice(7);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           {onMinimize ? (
@@ -258,7 +261,7 @@ export default function ActiveCallView({
         </View>
       )}
 
-      <View style={styles.controls}>
+      <View style={[styles.controls, { paddingBottom: Math.max(insets.bottom, 20) }]}>
         <TouchableOpacity
           style={[styles.control, !isMicrophoneEnabled && styles.controlOff]}
           onPress={toggleMic}
@@ -298,7 +301,7 @@ export default function ActiveCallView({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 16, paddingTop: 12 },
+  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 16 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
   minimizeBtn: {
@@ -384,7 +387,7 @@ const styles = StyleSheet.create({
     maxWidth: 120,
   },
   overflowText: { color: "#CBD5E1", fontSize: 10, marginLeft: 4 },
-  controls: { flexDirection: "row", justifyContent: "space-around", paddingVertical: 18 },
+  controls: { flexDirection: "row", justifyContent: "space-around", paddingTop: 18 },
   control: {
     width: 54,
     height: 54,

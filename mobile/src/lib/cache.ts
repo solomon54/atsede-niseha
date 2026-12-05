@@ -120,6 +120,16 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
         lastSyncAt INTEGER NOT NULL,
         afterId TEXT
       );
+
+      -- Registration drafts table (Father saves incomplete child registrations)
+      CREATE TABLE IF NOT EXISTS registration_drafts (
+        draftId TEXT PRIMARY KEY,
+        fatherUid TEXT NOT NULL,
+        data TEXT NOT NULL,
+        createdAt INTEGER NOT NULL,
+        updatedAt INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_drafts_father ON registration_drafts(fatherUid, updatedAt);
     `);
 
     // Migrations for existing local databases. Index creation for the new
@@ -178,6 +188,21 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
         "DELETE FROM query_cache WHERE key = ?",
         ["appointments"]
       );
+    } catch {}
+
+    // Migration: add registration_drafts table if it doesn't exist yet (for
+    // existing installs that pre-date this feature).
+    try {
+      await dbInstance.execAsync(`
+        CREATE TABLE IF NOT EXISTS registration_drafts (
+          draftId TEXT PRIMARY KEY,
+          fatherUid TEXT NOT NULL,
+          data TEXT NOT NULL,
+          createdAt INTEGER NOT NULL,
+          updatedAt INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_drafts_father ON registration_drafts(fatherUid, updatedAt);
+      `);
     } catch {}
   }
   return dbInstance;
@@ -740,6 +765,123 @@ export const offlineCache = {
       } catch (e) {
         console.warn("Failed clearing offline cache:", e);
       }
+    });
+  },
+};
+
+// ─── REGISTRATION DRAFTS ───────────────────────────────────────────────────
+// Drafts belong to the Father account that created them. No draft is ever
+// submitted to the API; it only holds form state until the Father adds a photo
+// and completes the registration.
+
+export interface RegistrationDraft {
+  draftId: string;
+  fatherUid: string;
+  data: RegistrationDraftData;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** All saveable form fields except photoUrl. Photo must be added at submit time. */
+export interface RegistrationDraftData {
+  token: string;
+  secularName: string;
+  christianName: string;
+  gender: "MALE" | "FEMALE";
+  birthYear: number;
+  birthMonth: number;
+  birthDay: number;
+  spiritualTitle: string;
+  region: string;
+  zone: string;
+  city: string;
+  language: string;
+  university: string;
+  college: string;
+  department: string;
+  entryYear: number;
+  programDuration: number;
+  phone: string;
+  email: string;
+}
+
+export const draftStorage = {
+  async saveDraft(fatherUid: string, data: RegistrationDraftData, draftId?: string): Promise<string> {
+    if (!fatherUid) throw new Error("No authenticated account.");
+    const id = draftId || `draft_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const now = Date.now();
+    return enqueueWrite(async () => {
+      const db = await getDb();
+      const existing = await db.getFirstAsync<{ createdAt: number }>(
+        "SELECT createdAt FROM registration_drafts WHERE draftId = ?",
+        [id]
+      );
+      const createdAt = existing?.createdAt ?? now;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO registration_drafts (draftId, fatherUid, data, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?)`,
+        [id, fatherUid, JSON.stringify(data), createdAt, now]
+      );
+      return id;
+    });
+  },
+
+  async listDrafts(fatherUid: string): Promise<RegistrationDraft[]> {
+    if (!fatherUid) return [];
+    try {
+      const db = await getDb();
+      const rows = await db.getAllAsync<{
+        draftId: string;
+        fatherUid: string;
+        data: string;
+        createdAt: number;
+        updatedAt: number;
+      }>(
+        "SELECT * FROM registration_drafts WHERE fatherUid = ? ORDER BY updatedAt DESC",
+        [fatherUid]
+      );
+      return rows.map((r) => ({
+        ...r,
+        data: JSON.parse(r.data) as RegistrationDraftData,
+      }));
+    } catch (e) {
+      console.warn("Failed to list registration drafts:", e);
+      return [];
+    }
+  },
+
+  async getDraft(draftId: string): Promise<RegistrationDraft | null> {
+    try {
+      const db = await getDb();
+      const row = await db.getFirstAsync<{
+        draftId: string;
+        fatherUid: string;
+        data: string;
+        createdAt: number;
+        updatedAt: number;
+      }>(
+        "SELECT * FROM registration_drafts WHERE draftId = ?",
+        [draftId]
+      );
+      if (!row) return null;
+      return { ...row, data: JSON.parse(row.data) as RegistrationDraftData };
+    } catch {
+      return null;
+    }
+  },
+
+  async deleteDraft(draftId: string): Promise<void> {
+    return enqueueWrite(async () => {
+      const db = await getDb();
+      await db.runAsync("DELETE FROM registration_drafts WHERE draftId = ?", [draftId]);
+    });
+  },
+
+  async deleteAllDraftsForFather(fatherUid: string): Promise<void> {
+    if (!fatherUid) return;
+    return enqueueWrite(async () => {
+      const db = await getDb();
+      await db.runAsync("DELETE FROM registration_drafts WHERE fatherUid = ?", [fatherUid]);
     });
   },
 };

@@ -30,10 +30,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import {
   ArrowLeft,
+  BookOpen,
   Camera,
   Check,
   CheckCircle2,
@@ -45,6 +46,7 @@ import {
   MapPin,
   Phone,
   RefreshCcw,
+  Save,
   Search,
   Sparkles,
   Trash2,
@@ -57,6 +59,7 @@ import { apiRequest, apiUpload } from "../../src/lib/api";
 import { useAuth } from "../../src/lib/auth-context";
 import { THEME } from "../../src/constants/theme";
 import { copyToClipboard } from "../../src/lib/clipboard";
+import { draftStorage } from "../../src/lib/cache";
 import {
   ETHIOPIAN_GEOGRAPHY,
   ETHIOPIAN_LANGUAGES,
@@ -86,7 +89,14 @@ interface PickerModalConfig {
 export default function RegisterChildScreen() {
   const router = useRouter();
   const { eotcUid, uid } = useAuth();
+  const params = useLocalSearchParams<{ draftId?: string }>();
   const todayEC = useMemo(() => getTodayEthiopian(), []);
+
+  // Draft state
+  const [currentDraftId, setCurrentDraftId] = useState<string | undefined>(
+    params.draftId || undefined
+  );
+  const [savingDraft, setSavingDraft] = useState(false);
 
   // ─────────────────────────────────────────────
   // FORM STATE
@@ -162,6 +172,41 @@ export default function RegisterChildScreen() {
   useEffect(() => {
     generateToken();
   }, [generateToken]);
+
+  // ─────────────────────────────────────────────
+  // LOAD DRAFT (if opened from drafts page)
+  // ─────────────────────────────────────────────
+  useEffect(() => {
+    const draftId = params.draftId;
+    if (!draftId) return;
+    void (async () => {
+      const draft = await draftStorage.getDraft(draftId);
+      if (!draft) return;
+      const d = draft.data;
+      if (d.token) setToken(d.token);
+      if (d.secularName) setSecularName(d.secularName);
+      if (d.christianName) setChristianName(d.christianName);
+      if (d.gender) setGender(d.gender);
+      if (d.birthYear) setBirthYear(d.birthYear);
+      if (d.birthMonth) setBirthMonth(d.birthMonth);
+      if (d.birthDay) setBirthDay(d.birthDay);
+      if (d.spiritualTitle) setSpiritualTitle(d.spiritualTitle);
+      if (d.region) setRegion(d.region);
+      if (d.zone) setZone(d.zone);
+      if (d.city) setCity(d.city);
+      if (d.language) setLanguage(d.language);
+      if (d.university) setUniversity(d.university);
+      if (d.college) setCollege(d.college);
+      if (d.department) setDepartment(d.department);
+      if (d.entryYear) setEntryYear(d.entryYear);
+      if (d.programDuration) setProgramDuration(d.programDuration);
+      if (d.phone) setPhone(d.phone);
+      if (d.email) setEmail(d.email);
+      setCurrentDraftId(draftId);
+    })();
+    // Run only once on mount when a draftId is in the route
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ─────────────────────────────────────────────
   // 2. DYNAMIC CASCADING OPTIONS
@@ -409,6 +454,58 @@ export default function RegisterChildScreen() {
   // ─────────────────────────────────────────────
   // 6. FORM VALIDATION & SUBMISSION
   // ─────────────────────────────────────────────
+  const handleSaveDraft = async () => {
+    if (!uid) {
+      Alert.alert("ስህተት", "ለረቂቅ ማስቀመጥ ወደ ሂሳብ ይግቡ።");
+      return;
+    }
+    if (!secularName.trim() && !christianName.trim()) {
+      Alert.alert("ስህተት", "ቢያንስ የልጁን ስም ያስገቡ ከዚያ ረቂቁን ያስቀምጡ።");
+      return;
+    }
+    setSavingDraft(true);
+    try {
+      const draftData = {
+        token,
+        secularName: secularName.trim(),
+        christianName: christianName.trim(),
+        gender,
+        birthYear,
+        birthMonth,
+        birthDay,
+        spiritualTitle,
+        region,
+        zone,
+        city: city.trim(),
+        language,
+        university,
+        college,
+        department,
+        entryYear: Number(entryYear),
+        programDuration: Number(programDuration),
+        phone: phone.trim(),
+        email: email.trim().toLowerCase(),
+      };
+      const savedId = await draftStorage.saveDraft(uid, draftData, currentDraftId);
+      setCurrentDraftId(savedId);
+      Alert.alert(
+        "ረቂቅ ተቀምጧል ✓",
+        "ምዝገባው ተቀምጧል። ፎቶ ሲሟላ «ያልተጠናቀቁ ምዝገባዎች» ብለው ይክፈቱ።",
+        [
+          {
+            text: "ወደ ረቂቆቼ ሂድ",
+            onPress: () => router.push("/children/drafts" as any),
+          },
+          { text: "እዚህ ቀጥል", style: "cancel" },
+        ]
+      );
+    } catch (err: any) {
+      Alert.alert("ስህተት", err?.message || "ረቂቁን ማስቀመጥ አልተቻለም።");
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
   const handleSubmit = async () => {
     if (!photoUrl) {
       Alert.alert("ፎቶ ያስፈልጋል", "ፎቶ መምረጥ አለብዎት — የልጁን ምስል ያክሉ (Photo is required)");
@@ -477,6 +574,42 @@ export default function RegisterChildScreen() {
     try {
       setSubmitting(true);
 
+      // Duplicate check: verify phone and email are not already registered
+      try {
+        const checkRes = await apiRequest<{
+          phoneExists: boolean;
+          emailExists: boolean;
+        }>("/api/father/check-duplicate", {
+          method: "POST",
+          body: JSON.stringify({
+            phone: phoneResult.normalized || phone.trim(),
+            email: email.trim().toLowerCase(),
+          }),
+        });
+        if (checkRes?.phoneExists) {
+          Alert.alert(
+            "ስልክ ቁጥር ተደጋጋሚ",
+            `${phone.trim()} ቀደም ሲል ሌላ ተጠቃሚ ተመዝግቦበታል። ሌላ ቁጥር ያስገቡ።`
+          );
+          setSubmitting(false);
+          return;
+        }
+        if (checkRes?.emailExists) {
+          Alert.alert(
+            "ኢሜይል ተደጋጋሚ",
+            `${email.trim()} ቀደም ሲል ሌላ ተጠቃሚ ተምዝግቦበታል። ሌላ ኢሜይል ያስገቡ።`
+          );
+          setSubmitting(false);
+          return;
+        }
+      } catch (dupErr: any) {
+        // If the duplicate-check endpoint is not yet deployed, the register
+        // endpoint enforces uniqueness server-side — proceed.
+        if (dupErr?.status !== 404) {
+          console.warn("[Register] duplicate check failed:", dupErr?.message);
+        }
+      }
+
       const payload = {
         fatherId: uid,
         data: {
@@ -512,15 +645,27 @@ export default function RegisterChildScreen() {
       });
 
       if (res?.success) {
+        // Registration succeeded — delete the draft so it doesn't reappear
+        if (currentDraftId) {
+          await draftStorage.deleteDraft(currentDraftId).catch(() => {});
+          setCurrentDraftId(undefined);
+        }
         setSuccessToken(token);
       } else {
         Alert.alert("ስህተት", "ልጁን መመዝገብ አልተቻለም። እባክዎ እንደገና ይሞክሩ።");
       }
     } catch (err: any) {
-      Alert.alert(
-        "የምዝገባ ስህተት",
-        err?.message || "የመረብ ወይም የሲስተም ስህተት አጋጥሟል።"
-      );
+      const msg: string = err?.message || "";
+      if (msg.toLowerCase().includes("phone") || msg.toLowerCase().includes("ስልክ")) {
+        Alert.alert("ስልክ ቁጥር ተደጋጋሚ", "ይህ ስልክ ቁጥር ቀደም ሲል ተምዝግቧል። ሌላ ቁጥር ያስገቡ።");
+      } else if (msg.toLowerCase().includes("email") || msg.toLowerCase().includes("ኢሜ")) {
+        Alert.alert("ኢሜይል ተደጋጋሚ", "ይህ ኢሜይል ቀደም ሲል ተምዝግቧል። ሌላ ኢሜይል ያስገቡ።");
+      } else {
+        Alert.alert(
+          "የምዝገባ ስህተት",
+          msg || "የመረብ ወይም የሲስተም ስህተት አጋጥሟል።"
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -623,7 +768,28 @@ export default function RegisterChildScreen() {
           <Text style={styles.navBackText}>ተመለስ</Text>
         </TouchableOpacity>
         <Text style={styles.navTitle}>አዲስ ልጅ መመዝገብ</Text>
-        <View style={{ width: 60 }} />
+        <View style={styles.navRight}>
+          <TouchableOpacity
+            style={styles.navDraftsBtn}
+            onPress={() => router.push("/children/drafts" as any)}
+            activeOpacity={0.7}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          >
+            <BookOpen color={THEME.colors.sacredAmber} size={16} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.navSaveBtn}
+            onPress={handleSaveDraft}
+            disabled={savingDraft}
+            activeOpacity={0.7}
+          >
+            {savingDraft ? (
+              <ActivityIndicator size="small" color={THEME.colors.sacredCrimson} />
+            ) : (
+              <Save color={THEME.colors.sacredCrimson} size={16} />
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -1266,6 +1432,25 @@ export default function RegisterChildScreen() {
           )}
         </TouchableOpacity>
 
+        {/* Save Draft button */}
+        <TouchableOpacity
+          style={[styles.saveDraftBtn, savingDraft && styles.submitBtnDisabled]}
+          onPress={handleSaveDraft}
+          disabled={savingDraft}
+          activeOpacity={0.8}
+        >
+          {savingDraft ? (
+            <ActivityIndicator color={THEME.colors.sacredCrimson} size="small" />
+          ) : (
+            <View style={styles.submitBtnContent}>
+              <Save color={THEME.colors.sacredCrimson} size={16} />
+              <Text style={styles.saveDraftBtnText}>
+                {currentDraftId ? "ረቂቁን አዘምን" : "ረቂቅ አስቀምጥ (ፎቶ ሳይኖር)"}
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
+
         <View style={{ height: 40 }} />
       </ScrollView>
 
@@ -1455,6 +1640,27 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "800",
     color: THEME.colors.inkPrimary,
+  },
+  navRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  navDraftsBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: THEME.colors.amberLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navSaveBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: THEME.colors.sacredCrimsonLight,
+    alignItems: "center",
+    justifyContent: "center",
   },
   scrollContent: {
     padding: 16,
@@ -1760,6 +1966,21 @@ const styles = StyleSheet.create({
   submitBtnText: {
     color: "#FFFFFF",
     fontSize: 15,
+    fontWeight: "800",
+  },
+  saveDraftBtn: {
+    marginTop: 10,
+    paddingVertical: 14,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: THEME.colors.sacredCrimsonBorder,
+    backgroundColor: THEME.colors.sacredCrimsonLight,
+  },
+  saveDraftBtnText: {
+    color: THEME.colors.sacredCrimson,
+    fontSize: 14,
     fontWeight: "800",
   },
   modalBackdrop: {

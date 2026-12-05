@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { AppState, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { AppState, Image, Modal, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import { usePathname, useRouter } from "expo-router";
 import { AudioSession, LiveKitRoom } from "@livekit/react-native";
@@ -962,11 +962,14 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   );
 
   const showActiveRoom = call?.status === "answered" && !!call.token;
-  const showFullScreenView = showActiveRoom && !isMinimized && pathname.startsWith("/call/");
+  // With a full-screen Modal the call UI covers the entire screen; it doesn't
+  // need to be gated to the /call/ route. Show it whenever the call is answered
+  // and not minimized.
+  const showFullScreenView = showActiveRoom && !isMinimized;
   const showMini =
     !!call &&
     call.status !== "ended" &&
-    (isMinimized || !pathname.startsWith("/call/"));
+    isMinimized;
 
   return (
     <CallControllerContext.Provider value={value}>
@@ -983,7 +986,15 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
             if (current?.status === "answered") void end();
           }}
         >
-          {showFullScreenView && (
+          {/* Full-screen Modal covers the tab bar and status bar */}
+          <Modal
+            visible={showFullScreenView}
+            animationType="slide"
+            transparent={false}
+            statusBarTranslucent
+            onRequestClose={minimizeCall}
+          >
+            <StatusBar barStyle="light-content" backgroundColor="#0B1120" translucent />
             <View style={styles.roomOverlay}>
               <ActiveCallView
                 call={call}
@@ -991,7 +1002,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
                 onMinimize={minimizeCall}
               />
             </View>
-          )}
+          </Modal>
         </LiveKitRoom>
       ) : null}
       {showMini && call ? (

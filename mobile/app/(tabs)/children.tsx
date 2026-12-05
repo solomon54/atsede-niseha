@@ -24,6 +24,7 @@ import {
   MapPin,
   MessageSquare,
   Plus,
+  BookOpen,
   Search,
   User,
   Users,
@@ -250,14 +251,23 @@ export default function ChildrenDirectoryScreen() {
           <Text style={styles.pageTitle}>መንጋዬ</Text>
           <Text style={styles.pageSubtitle}>የንስሐ ልጆች ዝርዝር (FLOCK DIRECTORY)</Text>
         </View>
-        <TouchableOpacity
-          style={styles.registerBtn}
-          onPress={() => router.push("/children/register" as any)}
-          activeOpacity={0.8}
-        >
-          <Plus color="#FFFFFF" size={15} />
-          <Text style={styles.registerBtnText}>አዲስ መዝግብ</Text>
-        </TouchableOpacity>
+        <View style={styles.headerBtns}>
+          <TouchableOpacity
+            style={styles.draftsBtn}
+            onPress={() => router.push("/children/drafts" as any)}
+            activeOpacity={0.8}
+          >
+            <BookOpen color={THEME.colors.sacredAmber} size={15} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.registerBtn}
+            onPress={() => router.push("/children/register" as any)}
+            activeOpacity={0.8}
+          >
+            <Plus color="#FFFFFF" size={15} />
+            <Text style={styles.registerBtnText}>አዲስ</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Stats Cards - Calmer and refined */}
@@ -731,6 +741,21 @@ const styles = StyleSheet.create({
     color: THEME.colors.sacredAmber,
     letterSpacing: 1.2,
     marginTop: 2,
+  },
+  headerBtns: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  draftsBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: THEME.colors.amberLight,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: THEME.colors.amberBorder,
   },
   registerBtn: {
     flexDirection: "row",
