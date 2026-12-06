@@ -121,6 +121,9 @@ export interface AppointmentEvent {
   previousScheduledAt?: string;
   newScheduledAt?: string;
 
+  /** Free-text note the actor attached to this action (reply message). */
+  note?: string;
+
   version: number;
   createdAt: string;
 }

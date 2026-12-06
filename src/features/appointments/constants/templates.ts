@@ -12,7 +12,7 @@ export const MESSAGE_TEMPLATES = [
   "ከቅዳሴ በኋላ እንገናኝ።",
   "ጥዋት እንገናኝ።",
   "ከሰዓት እንገናኝ።",
-  "በሰላም እጠብቅዎታለሁ።",
+  "የተሻለ ሰዓት ካለ ይንገሩኝ።",
 ] as const;
 
 const RECENT_KEY = "atsede_appointment_recent_v1";

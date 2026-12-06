@@ -436,6 +436,7 @@ export async function createAppointment(params: {
     previousStatus: null,
     newStatus: "REQUESTED",
     newScheduledAt: scheduledAt,
+    note: input.message?.trim() || undefined,
     version: 1,
     createdAt,
   };
@@ -722,6 +723,7 @@ export async function applyAppointmentAction(params: {
           : undefined,
       newScheduledAt:
         input.action === "RESCHEDULE" ? next.scheduledAt : undefined,
+      note: input.message?.trim() || undefined,
       version: next.version,
       createdAt: updatedAt,
     };

@@ -33,7 +33,7 @@ test("sending and retry-waiting states remain distinct", () => {
       status: "QUEUED",
       action: "CANCEL",
       nextRetryAt: "2999-01-01T00:00:00.000Z",
-      lastError: "ጊዜያዊ የአገልጋይ ችግር።",
+      lastError: "ጊዜያዊ የሲስተም ችግር።",
     },
     isOnline: true,
     now: Date.parse("2026-01-01T00:00:00.000Z"),

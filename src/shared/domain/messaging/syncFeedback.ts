@@ -38,7 +38,7 @@ export const MESSAGE_SYNC_TERMS = {
   queuedOffline: "በመስመር ውጭ ተቀምጧል",
   queuedWaiting: "ለማመሳሰል በመጠበቅ ላይ",
   rejected: "መልእክቱ ውድቅ ተደርጓል",
-  rejectedDetail: "አገልጋይ መልእክቱን አልተቀበለም።",
+  rejectedDetail: "መልእክቱ አልተቀበለም።",
   error: "መላክ አልተሳካም",
   retry: "እንደገና ሞክር",
 } as const;
@@ -81,8 +81,8 @@ export function getMessageDeliveryFeedback(
         ? MESSAGE_SYNC_TERMS.queuedWaiting
         : MESSAGE_SYNC_TERMS.queuedOffline,
       detail: isOnline
-        ? "መልእክቱ በአገልጋይ ላይ ገና አልተመዘገበም።"
-        : "መልእክቱ ሲገናኙ ይላካል፤ በአገልጋይ ላይ ገና አልተመዘገበም።",
+        ? "መልእክቱ በሲስተም ላይ ገና አልተመዘገበም።"
+        : "መልእክቱ ሲገናኙ ይላካል፤ በሲስተም ላይ ገና አልተመዘገበም።",
       outboxManaged: true,
     };
   }
@@ -111,8 +111,8 @@ export function getMessageDeliveryFeedback(
         ? MESSAGE_SYNC_TERMS.queuedWaiting
         : MESSAGE_SYNC_TERMS.queuedOffline,
       detail: isOnline
-        ? "መልእክቱ በአገልጋይ ላይ ገና አልተመዘገበም።"
-        : "መልእክቱ ሲገናኙ ይላካል፤ በአገልጋይ ላይ ገና አልተመዘገበም።",
+        ? "መልእክቱ በሲስተም ላይ ገና አልተመዘገበም።"
+        : "መልእክቱ ሲገናኙ ይላካል፤ በሲስተም ላይ ገና አልተመዘገበም።",
       outboxManaged: false,
     };
   }

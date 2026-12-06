@@ -127,20 +127,20 @@ export const APPOINTMENT_OFFLINE_CREATE_MESSAGE =
  * never appointment lifecycle status. Both clients must use the same wording.
  */
 export const APPOINTMENT_SYNC_FEEDBACK = {
-  confirmed: "እርምጃው በአገልጋይ ተመዝግቧል።",
-  confirmedDetail: "እርምጃው በአገልጋይ ላይ ተቀብሏል።",
+  confirmed: "እርምጃው በሲስተሙ ተመዝግቧል።",
+  confirmedDetail: "እርምጃው በሲስተም ላይ ተቀብሏል።",
   queuedOffline: "በመስመር ውጭ ተቀምጧል",
   queuedOfflineDetail: "እርምጃው ሲገናኙ ይላካል፤ በሲስተም ላይ አልተስተካከለም።",
   queuedWaiting: "ለማመሳሰል በመጠበቅ ላይ",
   queuedWaitingDetail: "እርምጃው በሲስተም ላይ አልተስተካከለም።",
   sending: "በመላክ ላይ",
-  sendingDetail: "እርምጃው ወደ አገልጋይ በመላክ ላይ ነው።",
+  sendingDetail: "እርምጃው በመላክ ላይ ነው።",
   retryWaiting: "ለድጋሚ ሙከራ በመጠበቅ ላይ",
   retryWaitingDetail: "ጊዜያዊ ችግር፤ እርምጃው ተቀምጧል።",
   conflict: "ቀጠሮው ተለውጧል",
   conflictDetail: "ቀጠሮው ተቀይሯል። እባክዎ ያረጋግጡ።",
   rejected: "እርምጃው ውድቅ ሆነ",
-  rejectedDetail: "አገልጋይ እርምጃውን አልተቀበለም።",
+  rejectedDetail: "እርምጃው አልተቀበለም።",
   authNeeded: "እንደገና ይግቡ",
   authNeededDetail: "እርምጃው ለመላክ መለያዎን እንደገና ማረጋገጥ ያስፈልጋል።",
   noPending: "ምንም የሚጠብቅ ለውጥ የለም",
@@ -328,7 +328,7 @@ export function formatAppointmentEvent(event: {
   const actor = event.actorNameSnapshot?.trim() || APPOINTMENT_ACTOR_ROLE_TERMS[event.actorRole];
   const verb = getAppointmentEventTerm(event.eventType);
   if (event.eventType === "RESCHEDULED" && event.newScheduledAt) {
-    return `${actor} ቀጠሮውን ወደ አዲስ ሰዓት አዛውሯል።`;
+    return `በ${actor} አዲስ ሰዓት ቀርቧል።`;
   }
-  return `${actor} ቀጠሮውን ${verb}።`;
+  return `በ${actor} ቀጠሮው ${verb}።`;
 }

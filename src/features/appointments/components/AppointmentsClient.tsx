@@ -14,7 +14,6 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
-  MessageSquare,
   Plus,
   RefreshCw,
   Send,
@@ -76,6 +75,7 @@ import {
 import {
   APPOINTMENT_OFFLINE_CREATE_MESSAGE,
   APPOINTMENT_SYNC_FEEDBACK,
+  formatAppointmentEvent,
   getAppointmentStatusLabel,
   getAppointmentTypeLabel,
 } from "@/shared/domain/appointments/terminology";
@@ -1960,11 +1960,6 @@ function DetailView(props: {
               {a.location}
             </InfoRow>
           )}
-          {(a.message || a.logisticsNote) && (
-            <InfoRow icon={<MessageSquare className="w-4 h-4" />} label="ማስታወሻ">
-              {a.message || a.logisticsNote}
-            </InfoRow>
-          )}
           <InfoRow icon={<Clock className="w-4 h-4" />} label="የተፈጠረበት">
             <span>
               {formatEthiopianDateTimeInEAT(a.createdAt)}
@@ -1989,6 +1984,65 @@ function DetailView(props: {
             የዚህ ቀጠሮ የማንነት መረጃ አይጣጣምም። ለደህንነት ሲባል ማስተካከያ እስኪደረግ እርምጃ አይፈቀድም።
           </div>
         )}
+      </SanctuarySurface>
+
+      {/* ── Conversation thread: every request, response, and note ──
+          The full back-and-forth between Father and Child, in order,
+          with each party's message attached to their action. */}
+      <SanctuarySurface className="p-5 space-y-4">
+        <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+          <MessageCircle className="w-4 h-4 text-[#9b2d30] shrink-0" />
+          <p className="text-sm font-black text-slate-800">ውይይቱ (Conversation)</p>
+        </div>
+        <div className="space-y-3">
+          {(detail.events || []).map((event) => {
+            const isMine = event.actorUid === actor.uid;
+            return (
+              <div
+                key={event.id || `${event.version}-${event.createdAt}`}
+                className={cn(
+                  "flex flex-col gap-1",
+                  isMine ? "items-end" : "items-start"
+                )}
+              >
+                {/* Actor + action line */}
+                <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                  <span className="font-black text-slate-500">
+                    {event.actorNameSnapshot || (event.actorRole === "FATHER" ? "አባት" : "ልጅ")}
+                  </span>
+                  <span>·</span>
+                  <span>{formatEthiopianDateTimeInEAT(event.createdAt)}</span>
+                </div>
+
+                {/* Action bubble */}
+                <div
+                  className={cn(
+                    "max-w-[85%] rounded-2xl px-4 py-2.5 text-sm font-bold",
+                    isMine
+                      ? "bg-amber-50 border border-amber-100 text-amber-900"
+                      : "bg-slate-50 border border-slate-100 text-slate-800"
+                  )}
+                >
+                  {formatAppointmentEvent(event)}
+                </div>
+
+                {/* The note this party attached — the reply message itself */}
+                {event.note && (
+                  <div
+                    className={cn(
+                      "max-w-[85%] rounded-2xl px-4 py-2.5 text-sm text-slate-700 leading-relaxed border",
+                      isMine
+                        ? "bg-amber-50/60 border-amber-200/60"
+                        : "bg-white border-slate-200"
+                    )}
+                  >
+                    {event.note}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </SanctuarySurface>
 
       {/* ── Context + action panel ── */}
@@ -2142,7 +2196,7 @@ function DetailView(props: {
                       onChange={(e) => onReplyNote(e.target.value)}
                       rows={2}
                       maxLength={300}
-                      placeholder="ለምሳሌ፡ ከጊዜው በፊት አቅርበሁልዎታለሁ፣ ይቅርታ የሚያስፈልገኝ ሰዓት ነው…"
+                      placeholder="ምክንያቱን ያስረዳሉ"
                       className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400/40 resize-none"
                     />
                     <p className="text-[10px] text-amber-600/70">
@@ -2214,12 +2268,12 @@ function DetailView(props: {
                       maxLength={300}
                       placeholder={
                         confirmAction === "CONFIRM"
-                          ? "ለምሳሌ፡ በሰላም ተቀበልኩ፤ ከቅዳሴ በኋላ እገናኛለሁ…"
+                          ? "በሰላም ተቀበልኩ።"
                           : confirmAction === "DECLINE"
-                          ? "ለምሳሌ፡ በዚያ ቀን የቅዱስ ቄርሎስ በዓል ነው፤ ሌላ ቀን ይቻላል…"
+                          ? "ለዚያ ቀን አልችልም።"
                           : confirmAction === "CANCEL"
-                          ? "ለምሳሌ፡ ምክንያት የተያዘ ነው፤ ይቅርታ…"
-                          : "ለምሳሌ፡ በሰላም ተጠናቀቀ፤ እግዜር ይመስገን…"
+                          ? "ይቅርታ፤ ምክንያት ተፈጥሯል።"
+                          : "በሰላም ተጠናቀቀ።"
                       }
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/40 resize-none"
                     />

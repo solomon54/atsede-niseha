@@ -609,7 +609,7 @@ export const appointmentOfflineService = {
       await this.releaseForRetry(
         ownerUid,
         claimed,
-        result.error || "ጊዜያዊ የአገልጋይ ችግር። እርምጃው ለዝግጁነት ተመዝግቧል።"
+        result.error || "ጊዜያዊ የሲስተም ችግር። እርምጃው ለዝግጁነት ተመዝግቧል።"
       );
       break;
     }
