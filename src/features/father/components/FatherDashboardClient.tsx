@@ -171,6 +171,7 @@ export default function FatherDashboardClient({
                   <ChildrenDirectory
                     data={children}
                     onRegisterClick={() => setActiveTab("register")}
+                    onChanged={refetch}
                   />
                 )}
 

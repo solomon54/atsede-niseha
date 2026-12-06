@@ -186,6 +186,15 @@ async function loadStudentInFamily(
     );
   }
 
+  // A suspended child cannot participate in appointment creation.
+  if (data.suspended === true) {
+    throw new AppointmentError(
+      "ይህ ልጅ በአባቱ ታግዟል። መጀመሪያ አባቱ ይክፈቱት።",
+      "CHILD_SUSPENDED",
+      403
+    );
+  }
+
   return {
     uid: preserveStudentCompatibility
       ? legacyStudentUid(data, doc.id)
@@ -210,6 +219,13 @@ function assertFatherChildEligible(
     throw new AppointmentError(
       "ልጁ አካውንቱን ገና አላረጋገጠም",
       "CHILD_UNCLAIMED",
+      403
+    );
+  }
+  if (data.suspended === true) {
+    throw new AppointmentError(
+      "ይህ ልጅ በአባቱ ታግዟል። መጀመሪያ አባቱ ይክፈቱት።",
+      "CHILD_SUSPENDED",
       403
     );
   }

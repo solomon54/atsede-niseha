@@ -2,25 +2,37 @@
 "use client";
 
 import {
-  ArrowUpRight,
+  AlertTriangle,
+  Ban,
   Calendar,
   CheckCircle2,
   Clock,
   Copy,
   GraduationCap,
+  Loader2,
   MapPin,
   MessageSquare,
   Plus,
+  RotateCcw,
   Search,
+  Trash2,
   User,
   Video,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { StudentRecord } from "@/shared/types";
 import { academicProgressFromEntry } from "@/shared/utils/calendar/ethiopianCalendar";
 import { cn } from "@/shared/utils/utils";
+
+type QuickAction = "message" | "call" | "appointment";
+
+interface NoticeState {
+  kind: "unclaimed" | "suspended" | "noChannel";
+  child: StudentRecord;
+}
 
 /** Compute a student's current year label for display. Legacy records without
  *  entryYear fall back to the stored academicYear value if present. */
@@ -47,15 +59,54 @@ function getAcademicProgress(child: StudentRecord & { entryYear?: number; progra
   };
 }
 
+/**
+ * Resolves the DIRECT channel between the signed-in Father and a claimed
+ * child, creating it on demand via the idempotent repair endpoint.
+ * Returns null when no channel can exist (unclaimed) or none found.
+ */
+async function resolveDirectChannel(childUid: string): Promise<string | null> {
+  try {
+    const find = async () => {
+      const res = await fetch("/api/message/conversation", { cache: "no-store" });
+      if (!res.ok) return null;
+      const convs = await res.json().catch(() => []);
+      if (!Array.isArray(convs)) return null;
+      const match = convs.find(
+        (c: any) => c.role === "DIRECT" && c.members?.some((m: any) => m.userId === childUid)
+      );
+      return match?.id || null;
+    };
+
+    let channelId = await find();
+    if (channelId) return channelId;
+
+    // Channel not provisioned yet — repair and re-query once.
+    await fetch("/api/message/repair-channels", { method: "POST" }).catch(() => {});
+    channelId = await find();
+    return channelId;
+  } catch {
+    return null;
+  }
+}
+
 export function ChildrenDirectory({
   data,
   onRegisterClick,
+  onChanged,
 }: {
   data: StudentRecord[];
   onRegisterClick?: () => void;
+  /** Called after suspend/unsuspend/delete so the list refreshes. */
+  onChanged?: () => void;
 }) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<NoticeState | null>(null);
+  const [busyChild, setBusyChild] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState<QuickAction | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<StudentRecord | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   const [filters, setFilters] = useState({
     gender: "ALL",
@@ -121,6 +172,116 @@ export function ChildrenDirectory({
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
+
+  // ─────────────────────────────────────────────
+  // QUICK ACTIONS (message / call / appointment)
+  // Unclaimed children have no live account: no channel, no session, nothing
+  // to message, call, or book. The Father must be told clearly, mirroring
+  // the mobile behaviour.
+  // ─────────────────────────────────────────────
+  const handleQuickAction = useCallback(
+    async (child: StudentRecord, action: QuickAction) => {
+      const isClaimed = Boolean(child.accountClaimed && child.uid);
+      const isSuspended = Boolean((child as any).suspended);
+
+      if (!isClaimed) {
+        setNotice({ kind: "unclaimed", child });
+        return;
+      }
+      if (isSuspended) {
+        setNotice({ kind: "suspended", child });
+        return;
+      }
+
+      if (action === "message") {
+        router.push("/messages");
+        return;
+      }
+      if (action === "appointment") {
+        router.push("/appointments");
+        return;
+      }
+
+      // Call — needs a real DIRECT channel id, not the child key
+      setActionBusy("call");
+      try {
+        const channelId = await resolveDirectChannel(child.uid!);
+        if (!channelId) {
+          setNotice({ kind: "noChannel", child });
+          return;
+        }
+        router.push(`/call/${channelId}`);
+      } finally {
+        setActionBusy(null);
+      }
+    },
+    [router]
+  );
+
+  // ─────────────────────────────────────────────
+  // SUSPEND / UNSUSPEND
+  // ─────────────────────────────────────────────
+  const handleToggleSuspend = useCallback(
+    async (child: StudentRecord) => {
+      const isSuspended = Boolean((child as any).suspended);
+      setBusyChild(child.eotcUid);
+      try {
+        const res = await fetch(`/api/father/children/${child.eotcUid}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ suspended: !isSuspended }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setFeedback(json.error || "እርምጃው አልተሳካም።");
+          return;
+        }
+        setFeedback(json.message || (isSuspended ? "ልጁ ተከፍቷል።" : "ልጁ ታግዟል።"));
+        onChanged?.();
+      } catch {
+        setFeedback("ኔትወርክ ስህተት። እንደገና ይሞክሩ።");
+      } finally {
+        setBusyChild(null);
+      }
+    },
+    [onChanged]
+  );
+
+  // ─────────────────────────────────────────────
+  // DELETE (unclaimed records only)
+  // ─────────────────────────────────────────────
+  const handleDelete = useCallback(
+    async (child: StudentRecord) => {
+      setBusyChild(child.eotcUid);
+      try {
+        const res = await fetch(`/api/father/children/${child.eotcUid}`, {
+          method: "DELETE",
+          credentials: "include",
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setFeedback(json.error || "መሰረዙ አልተሳካም።");
+          return;
+        }
+        setFeedback(json.message || "ልጁ ተሰርዟል።");
+        setConfirmDelete(null);
+        onChanged?.();
+      } catch {
+        setFeedback("ኔትወርክ ስህተት። እንደገና ይሞክሩ።");
+      } finally {
+        setBusyChild(null);
+      }
+    },
+    [onChanged]
+  );
+
+  // Auto-hide feedback
+  useEffect(() => {
+    if (!feedback) return;
+    const t = setTimeout(() => setFeedback(null), 4000);
+    return () => clearTimeout(t);
+  }, [feedback]);
 
   return (
     <div className="space-y-6 md:space-y-8">
@@ -292,20 +453,27 @@ export function ChildrenDirectory({
                         {child.spiritualTitle}
                       </span>
                     )}
-                    <span
-                      className={cn(
-                        "px-2 py-1 rounded-full text-[7px] sm:text-[8px] font-black uppercase tracking-tighter flex items-center gap-1",
-                        isClaimed
-                          ? "bg-emerald-50 text-emerald-600"
-                          : "bg-amber-50 text-amber-600"
-                      )}>
-                      {isClaimed ? (
-                        <CheckCircle2 size={10} />
-                      ) : (
-                        <Clock size={10} />
-                      )}
-                      {isClaimed ? "ACTIVE" : "PENDING"}
-                    </span>
+                    {(child as any).suspended ? (
+                      <span className="px-2 py-1 rounded-full text-[7px] sm:text-[8px] font-black uppercase tracking-tighter flex items-center gap-1 bg-orange-50 text-orange-600 border border-orange-200">
+                        <Ban size={10} />
+                        ታግዟል
+                      </span>
+                    ) : (
+                      <span
+                        className={cn(
+                          "px-2 py-1 rounded-full text-[7px] sm:text-[8px] font-black uppercase tracking-tighter flex items-center gap-1",
+                          isClaimed
+                            ? "bg-emerald-50 text-emerald-600"
+                            : "bg-amber-50 text-amber-600"
+                        )}>
+                        {isClaimed ? (
+                          <CheckCircle2 size={10} />
+                        ) : (
+                          <Clock size={10} />
+                        )}
+                        {isClaimed ? "ACTIVE" : "PENDING"}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -368,37 +536,241 @@ export function ChildrenDirectory({
                   />
                 </button>
 
-                {/* Quick Action Bar (Message, Video Call, Appointment) */}
+                {/* Quick Action Bar (Message, Video Call, Appointment)
+                    Unclaimed / suspended children are guarded — the Father
+                    gets a clear notice instead of a dead link. */}
                 <div className="grid grid-cols-3 gap-1.5">
-                  <Link
-                    href={`/messages`}
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAction(child, "message")}
+                    disabled={actionBusy === "call"}
                     title="ቀጥታ መልዕክት"
-                    className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-[10px] font-bold transition-colors">
+                    className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-[10px] font-bold transition-colors disabled:opacity-50">
                     <MessageSquare size={11} />
                     <span>መልዕክት</span>
-                  </Link>
+                  </button>
 
-                  <Link
-                    href={`/call/${childKey}`}
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAction(child, "call")}
+                    disabled={actionBusy === "call" && busyChild === childKey}
                     title="ቪዲዮ ጥሪ"
-                    className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-[10px] font-bold transition-colors">
-                    <Video size={11} />
+                    className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 text-[10px] font-bold transition-colors disabled:opacity-50">
+                    {actionBusy === "call" && busyChild === childKey ? (
+                      <Loader2 size={11} className="animate-spin" />
+                    ) : (
+                      <Video size={11} />
+                    )}
                     <span>ጥሪ</span>
-                  </Link>
+                  </button>
 
-                  <Link
-                    href={`/appointments`}
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAction(child, "appointment")}
                     title="ቀጠሮ"
-                    className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 text-[10px] font-bold transition-colors">
+                    className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 text-[10px] font-bold transition-colors disabled:opacity-50">
                     <Calendar size={11} />
                     <span>ቀጠሮ</span>
-                  </Link>
+                  </button>
+                </div>
+
+                {/* Suspend / Delete row — Father's pastoral controls */}
+                <div className="flex items-center gap-1.5">
+                  {(child as any).suspended ? (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSuspend(child)}
+                      disabled={busyChild === childKey}
+                      className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[10px] font-bold transition-colors disabled:opacity-50">
+                      {busyChild === childKey ? (
+                        <Loader2 size={11} className="animate-spin" />
+                      ) : (
+                        <RotateCcw size={11} />
+                      )}
+                      <span>ክፈት</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSuspend(child)}
+                      disabled={busyChild === childKey || !isClaimed}
+                      title={
+                        !isClaimed
+                          ? "ልጁ መለያውን አላረጋገጠም — ማግዝ አይቻልም"
+                          : "ልጁን አግዝ — ቀጠሮ፣ መልዕክት እና ጥሪ ይታገዳሉ"
+                      }
+                      className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-orange-50 text-orange-700 hover:bg-orange-100 text-[10px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                      {busyChild === childKey ? (
+                        <Loader2 size={11} className="animate-spin" />
+                      ) : (
+                        <Ban size={11} />
+                      )}
+                      <span>አግዝ</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(child)}
+                    disabled={busyChild === childKey || isClaimed}
+                    title={
+                      isClaimed
+                        ? "የተረጋገጠ ልጅ መሰረዝ አይቻልም — ማግዝ ብቻ"
+                        : "ይህን ያልተረጋገጠ መዝገብ ሰርዝ (ድርቀት/ተደጋጋሚ)"
+                    }
+                    className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-[10px] font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                    <Trash2 size={11} />
+                    <span>ሰርዝ</span>
+                  </button>
                 </div>
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* ── FEEDBACK TOAST ── */}
+      {feedback && (
+        <div className="fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 z-[9999] px-6 py-3 rounded-2xl bg-slate-900 text-white text-xs font-black shadow-2xl animate-in fade-in slide-in-from-bottom-3 duration-300">
+          {feedback}
+        </div>
+      )}
+
+      {/* ── UNCLAIMED / SUSPENDED / NO-CHANNEL NOTICE ──
+          Web mirror of the mobile showUnclaimedAccountNotice. */}
+      {notice && (() => {
+        const childName =
+          notice.child.secularName || notice.child.fullName || "ልጁ";
+        const isUnclaimed = notice.kind === "unclaimed";
+        const isSuspended = notice.kind === "suspended";
+        return (
+          <div
+            className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center p-0 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setNotice(null)}
+          >
+            <div className="absolute inset-0 bg-black/50" />
+            <div
+              className="relative w-full sm:max-w-sm bg-white rounded-t-[2rem] sm:rounded-[2rem] p-6 shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full bg-slate-200 sm:hidden" />
+
+              <div className="flex items-start gap-3 pt-2">
+                <div
+                  className={cn(
+                    "p-2.5 rounded-xl shrink-0",
+                    isSuspended
+                      ? "bg-orange-50 text-orange-600"
+                      : "bg-amber-50 text-amber-600"
+                  )}
+                >
+                  {isSuspended ? <Ban size={20} /> : <Clock size={20} />}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-black text-slate-900 text-sm">
+                    {isSuspended
+                      ? "ልጁ ታግዟል"
+                      : "መለያው ገና አልተረጋገጠም (PENDING)"}
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                    {isSuspended
+                      ? `${childName} በእርስዎ ታግዟል። ቀጠሮ፣ ቀጥታ መልዕክት እና ቪዲዮ ጥሪ ታግዟል። ለመቀጠል «ክፈት» ይጫኑ።`
+                      : isUnclaimed
+                      ? `${childName} እስካሁን የቃል ኪዳን መለያ ቁጥሩን (${notice.child.eotcUid}) ተጠቅሞ መለያውን አላረጋገጠም። የቪዲዮ ጥሪ፣ ቀጥታ መልዕክት እና ቀጠሮ የሚቻለው ልጁ መለያውን ሲያረጋግጥ (Claim ሲያደርግ) ብቻ ነው።\n\nእባክዎ መለያ ቁጥሩን ለልጁ በማጋራት እንዲገባ ያድርጉ።`
+                      : `${childName} ጋር ቀጥታ የቪዲዮ ጥሪ ክፍል አልተገኘም። መልዕክት በመላክ ላይ ተከፍቷል — እንደገና ይሞክሩ።`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
+                {isUnclaimed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(notice.child.eotcUid);
+                      setCopiedId(notice.child.eotcUid);
+                    }}
+                    className="w-full sm:w-auto px-4 py-3 rounded-2xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Copy size={14} />
+                    {copiedId === notice.child.eotcUid
+                      ? "ተቀድቷል ✓"
+                      : "የቃል ኪዳን ቁጥር ቅዳ"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  className="w-full sm:w-auto px-5 py-3 rounded-2xl text-sm font-black text-white bg-slate-900 hover:bg-slate-800 transition-colors"
+                >
+                  እሺ
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ── DELETE CONFIRMATION (unclaimed records only) ── */}
+      {confirmDelete && (() => {
+        const childName =
+          confirmDelete.secularName || confirmDelete.fullName || "ልጁ";
+        return (
+          <div
+            className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center p-0 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setConfirmDelete(null)}
+          >
+            <div className="absolute inset-0 bg-black/50" />
+            <div
+              className="relative w-full sm:max-w-sm bg-white rounded-t-[2rem] sm:rounded-[2rem] p-6 shadow-2xl space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full bg-slate-200 sm:hidden" />
+
+              <div className="flex items-start gap-3 pt-2">
+                <div className="p-2.5 rounded-xl bg-red-50 text-red-600 shrink-0">
+                  <AlertTriangle size={20} />
+                </div>
+                <div>
+                  <h3 className="font-black text-slate-900 text-sm">
+                    {childName}ን ከመዝገቡ ሰርዝ?
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+                    ይህ ያልተረጋገጠ መዝገብ ነው (ተደጋጋሚ ወይም ስህተት)። መሰረዙ እንደገና መመለስ አይቻልም። የቃል ኪዳን ቁጥሩ ({confirmDelete.eotcUid}) ከሥርዓቱ ይጠፋል።
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(null)}
+                  className="w-full sm:w-auto px-5 py-3 rounded-2xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+                >
+                  ተመለስ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(confirmDelete)}
+                  disabled={busyChild === confirmDelete.eotcUid}
+                  className="w-full sm:w-auto px-5 py-3 rounded-2xl text-sm font-black text-white bg-red-700 hover:bg-red-800 transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+                >
+                  {busyChild === confirmDelete.eotcUid ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Trash2 size={14} />
+                  )}
+                  አዎ፣ ሰርዝ
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

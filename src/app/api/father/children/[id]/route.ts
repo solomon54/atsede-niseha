@@ -67,6 +67,8 @@ const PatchSchema = z.object({
   phone:    z.string().max(20).optional(),
   email:    z.string().email().optional(),
   language: z.string().max(40).optional(),
+  // Suspension
+  suspended: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -143,20 +145,124 @@ export async function PATCH(
     }
 
     /* 6. Write only the whitelisted fields */
+    const { suspended, ...profileFields } = parsed.data;
+
     const update: Record<string, unknown> = {
-      ...parsed.data,
+      ...profileFields,
       updatedAt: new Date().toISOString(),
     };
+
+    // Suspension metadata travels with the flag. Unsuspending clears it.
+    if (typeof suspended === "boolean") {
+      update.suspended = suspended;
+      if (suspended) {
+        update.suspendedAt = new Date().toISOString();
+        update.suspendedBy = session.uid;
+      } else {
+        update.suspendedAt = null;
+        update.suspendedBy = null;
+      }
+    }
 
     await studentDoc.ref.update(update);
 
     return NextResponse.json({
       success: true,
-      message: "መረጃው በተሳካ ሁኔታ ተዘምኗል",
+      message: suspended === true
+        ? "ልጁ ታግዟል — ቀጠሮ፣ መልዕክት እና ጥሪ ታግዟል"
+        : suspended === false
+        ? "ልጁ ተከፍቷል"
+        : "መረጃው በተሳካ ሁኔታ ተዘምኗል",
       updated: parsed.data,
     });
   } catch (error) {
     console.error("[PATCH /api/father/children/[id]]", error);
+    return NextResponse.json(
+      { error: "የውስጥ ችግር ተፈጥሯል" },
+      { status: 500 }
+    );
+  }
+}
+
+/* ─────────────────────────────────────────────
+   DELETE — Father removes an unclaimed child
+   (registration mistakes, duplicates). A claimed
+   child has a live auth account and can never be
+   deleted — suspend instead.
+───────────────────────────────────────────── */
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    /* 1. Auth — must be a logged-in FATHER */
+    let session;
+    try {
+      session = await requireSession();
+    } catch {
+      return NextResponse.json({ error: "ያልተፈቀደ ተጠቃሚ" }, { status: 401 });
+    }
+
+    if (session.role !== "FATHER") {
+      return NextResponse.json(
+        { error: "ይህ ድርጊት ለአባት ብቻ ነው" },
+        { status: 403 }
+      );
+    }
+
+    /* 2. Resolve route param */
+    const { id } = await params;
+
+    /* 3. Locate student by eotcUid */
+    const snap = await adminDb
+      .collection("Students")
+      .where("eotcUid", "==", id)
+      .limit(1)
+      .get();
+
+    if (snap.empty) {
+      return NextResponse.json(
+        { error: "ልጁ አልተገኘም" },
+        { status: 404 }
+      );
+    }
+
+    const studentDoc = snap.docs[0];
+    const studentData = studentDoc.data();
+
+    /* 4. Family isolation — only THIS Father's child */
+    if (studentData.spiritualFatherId !== session.familyId &&
+        studentData.fatherId !== session.uid &&
+        studentData.familyId !== session.familyId) {
+      return NextResponse.json(
+        { error: "ይህ ልጅ የእርስዎ አይደለም" },
+        { status: 403 }
+      );
+    }
+
+    /* 5. A claimed child owns a live auth account — deletion would orphan it.
+       Only unclaimed records (mistakes/duplicates) may be removed. */
+    const isClaimed = Boolean(studentData.uid && studentData.accountClaimed);
+    if (isClaimed) {
+      return NextResponse.json(
+        {
+          error: "ይህ ልጅ መለያውን አረጋግጧል። የተረጋገጠ ልጅ መሰረዝ አይቻልም — ማግዝ (Suspend) ብቻ ይቻላል።",
+          code: "CLAIMED_CANNOT_DELETE",
+        },
+        { status: 409 }
+      );
+    }
+
+    /* 6. Delete the student record */
+    const studentName = studentData.secularName || studentData.fullName || "ልጁ";
+    await studentDoc.ref.delete();
+
+    return NextResponse.json({
+      success: true,
+      message: `${studentName} ከመዝገቡ ተሰርዟል።`,
+    });
+  } catch (error) {
+    console.error("[DELETE /api/father/children/[id]]", error);
     return NextResponse.json(
       { error: "የውስጥ ችግር ተፈጥሯል" },
       { status: 500 }
