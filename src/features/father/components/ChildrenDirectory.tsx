@@ -224,7 +224,7 @@ export function ChildrenDirectory({
   const handleToggleSuspend = useCallback(
     async (child: StudentRecord) => {
       const isSuspended = Boolean((child as any).suspended);
-      setBusyChild(child.eotcUid);
+      setBusyChild(child.eotcUid ?? null);
       try {
         const res = await fetch(`/api/father/children/${child.eotcUid}`, {
           method: "PATCH",
@@ -253,7 +253,7 @@ export function ChildrenDirectory({
   // ─────────────────────────────────────────────
   const handleDelete = useCallback(
     async (child: StudentRecord) => {
-      setBusyChild(child.eotcUid);
+      setBusyChild(child.eotcUid ?? null);
       try {
         const res = await fetch(`/api/father/children/${child.eotcUid}`, {
           method: "DELETE",
@@ -689,8 +689,8 @@ export function ChildrenDirectory({
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText(notice.child.eotcUid);
-                      setCopiedId(notice.child.eotcUid);
+                      navigator.clipboard.writeText(notice.child.eotcUid || "");
+                      setCopiedId(notice.child.eotcUid ?? null);
                     }}
                     className="w-full sm:w-auto px-4 py-3 rounded-2xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors flex items-center justify-center gap-2"
                   >
