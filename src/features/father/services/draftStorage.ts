@@ -1,91 +1,196 @@
 // src/features/father/services/draftStorage.ts
 /**
- * Registration draft storage for the web app.
- * Drafts are saved to localStorage, scoped by the father's UID so they
- * never leak between accounts.
+ * Registration draft API client.
  *
- * A draft holds every form field EXCEPT photoUrl — no one can be registered
- * without a photo, so the photo must be supplied at final submit time.
+ * Drafts live in Firestore (via /api/father/drafts) so they follow the Father
+ * across devices and browsers. The previous implementation used localStorage,
+ * which is why drafts were invisible after logging in elsewhere.
+ *
+ * A one-time, best-effort migration moves any drafts still sitting in this
+ * browser's localStorage up to the server. Local drafts are only removed once
+ * the server has accepted them, so nothing is lost if the network fails.
  */
 
-import type { RegisterChildFormData } from "./validators";
+import {
+  type DraftFormData,
+  isValidDraftId,
+  type RegistrationDraft,
+  sanitizeDraftData,
+} from "./draftSchema";
 
-export type DraftFormData = Omit<RegisterChildFormData, "photoUrl">;
+export type { DraftFormData, RegistrationDraft };
 
-export interface RegistrationDraft {
-  draftId: string;
-  fatherUid: string;
-  data: DraftFormData;
-  createdAt: number;
-  updatedAt: number;
+const LEGACY_KEY_PREFIX = "atsede_reg_drafts_";
+const API_BASE = "/api/father/drafts";
+
+function legacyStorageKey(fatherUid: string): string {
+  return `${LEGACY_KEY_PREFIX}${fatherUid}`;
 }
 
-function storageKey(fatherUid: string): string {
-  return `atsede_reg_drafts_${fatherUid}`;
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function readAll(fatherUid: string): RegistrationDraft[] {
+function normalizeDraft(
+  raw: unknown,
+  fallbackFatherUid: string
+): RegistrationDraft | null {
+  if (!isPlainObject(raw)) return null;
+  if (!isValidDraftId(raw.draftId)) return null;
+
+  const now = Date.now();
+  const createdAt =
+    typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt)
+      ? raw.createdAt
+      : now;
+  const updatedAt =
+    typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt)
+      ? raw.updatedAt
+      : createdAt;
+
+  return {
+    draftId: raw.draftId,
+    fatherUid:
+      typeof raw.fatherUid === "string" && raw.fatherUid
+        ? raw.fatherUid
+        : fallbackFatherUid,
+    data: sanitizeDraftData(raw.data),
+    createdAt,
+    updatedAt,
+  };
+}
+
+/** Read and sanitize any legacy localStorage drafts for this Father. */
+function readLegacyDrafts(fatherUid: string): RegistrationDraft[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(storageKey(fatherUid));
+    const raw = window.localStorage.getItem(legacyStorageKey(fatherUid));
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((draft) => normalizeDraft(draft, fatherUid))
+      .filter((draft): draft is RegistrationDraft => draft !== null);
   } catch {
     return [];
   }
 }
 
-function writeAll(fatherUid: string, drafts: RegistrationDraft[]): void {
+function writeLegacyDrafts(
+  fatherUid: string,
+  drafts: RegistrationDraft[]
+): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(storageKey(fatherUid), JSON.stringify(drafts));
+    if (drafts.length === 0) {
+      window.localStorage.removeItem(legacyStorageKey(fatherUid));
+    } else {
+      window.localStorage.setItem(
+        legacyStorageKey(fatherUid),
+        JSON.stringify(drafts)
+      );
+    }
   } catch {
-    // localStorage full or unavailable — silent fail
+    // Storage full or unavailable — the server copy is authoritative.
+  }
+}
+
+async function readError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: string; message?: string };
+    return body.error || body.message || fallback;
+  } catch {
+    return fallback;
   }
 }
 
 export const draftStorage = {
+  /** Load every draft for a Father, newest first. */
+  async list(fatherUid: string): Promise<RegistrationDraft[]> {
+    if (!fatherUid) return [];
+
+    const res = await fetch(
+      `${API_BASE}?fatherUid=${encodeURIComponent(fatherUid)}`,
+      { cache: "no-store" }
+    );
+
+    if (!res.ok) {
+      throw new Error(await readError(res, "ረቂቆችን መጫን አልተቻለም (Could not load drafts)"));
+    }
+
+    const body = (await res.json()) as { drafts?: unknown };
+    const drafts = Array.isArray(body.drafts) ? body.drafts : [];
+
+    return drafts
+      .map((draft) => normalizeDraft(draft, fatherUid))
+      .filter((draft): draft is RegistrationDraft => draft !== null)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+
   /**
    * Save or update a draft. Returns the draftId.
    * Pass an existing draftId to update; omit to create a new one.
    */
-  save(fatherUid: string, data: DraftFormData, draftId?: string): string {
-    const all = readAll(fatherUid);
-    const now = Date.now();
-    const id =
-      draftId || `draft_${now}_${Math.random().toString(36).slice(2, 7)}`;
-    const existing = all.find((d) => d.draftId === id);
-    const next: RegistrationDraft = {
-      draftId: id,
-      fatherUid,
-      data,
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
-    };
-    const updated = existing
-      ? all.map((d) => (d.draftId === id ? next : d))
-      : [next, ...all];
-    writeAll(fatherUid, updated);
-    return id;
+  async save(
+    fatherUid: string,
+    data: DraftFormData,
+    draftId?: string
+  ): Promise<string> {
+    const res = await fetch(API_BASE, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fatherUid,
+        data: sanitizeDraftData(data),
+        draftId: isValidDraftId(draftId) ? draftId : undefined,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(await readError(res, "ረቂቁን ማስቀመጥ አልተቻለም (Could not save draft)"));
+    }
+
+    const body = (await res.json()) as { draftId?: unknown };
+    if (!isValidDraftId(body.draftId)) {
+      throw new Error("ረቂቁን ማስቀመጥ አልተቻለም (Could not save draft)");
+    }
+    return body.draftId;
   },
 
-  list(fatherUid: string): RegistrationDraft[] {
-    return readAll(fatherUid).sort((a, b) => b.updatedAt - a.updatedAt);
+  async delete(_fatherUid: string, draftId: string): Promise<void> {
+    if (!isValidDraftId(draftId)) return;
+
+    const res = await fetch(`${API_BASE}/${encodeURIComponent(draftId)}`, {
+      method: "DELETE",
+    });
+
+    if (!res.ok && res.status !== 404) {
+      throw new Error(await readError(res, "ረቂቁን መሰረዝ አልተቻለም (Could not delete draft)"));
+    }
   },
 
-  get(fatherUid: string, draftId: string): RegistrationDraft | null {
-    return readAll(fatherUid).find((d) => d.draftId === draftId) ?? null;
-  },
+  /**
+   * Push legacy localStorage drafts to the server. Returns how many were
+   * migrated. Successfully uploaded drafts are removed locally; any that fail
+   * stay put so a later attempt can retry them.
+   */
+  async migrateLocal(fatherUid: string): Promise<number> {
+    const legacy = readLegacyDrafts(fatherUid);
+    if (legacy.length === 0) return 0;
 
-  delete(fatherUid: string, draftId: string): void {
-    writeAll(
-      fatherUid,
-      readAll(fatherUid).filter((d) => d.draftId !== draftId)
-    );
-  },
+    const failed: RegistrationDraft[] = [];
+    let migrated = 0;
 
-  deleteAll(fatherUid: string): void {
-    writeAll(fatherUid, []);
+    for (const draft of legacy) {
+      try {
+        await draftStorage.save(fatherUid, draft.data, draft.draftId);
+        migrated += 1;
+      } catch {
+        failed.push(draft);
+      }
+    }
+
+    if (migrated > 0) writeLegacyDrafts(fatherUid, failed);
+    return migrated;
   },
 };

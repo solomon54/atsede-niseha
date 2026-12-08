@@ -1,7 +1,14 @@
 // src/features/father/components/DraftsPanel.tsx
 "use client";
 
-import { BookOpen, Clock, FileEdit, Trash2, UserPlus } from "lucide-react";
+import {
+  Clock,
+  FileEdit,
+  Loader2,
+  RefreshCcw,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { cn } from "@/shared/utils/utils";
@@ -12,6 +19,7 @@ interface DraftsPanelProps {
   fatherUid: string;
   onResume: (draft: RegistrationDraft) => void;
   onNewRegistration: () => void;
+  onChanged?: () => void;
 }
 
 function relativeTime(ts: number): string {
@@ -29,19 +37,99 @@ export function DraftsPanel({
   fatherUid,
   onResume,
   onNewRegistration,
+  onChanged,
 }: DraftsPanelProps) {
   const [drafts, setDrafts] = useState<RegistrationDraft[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    setDrafts(draftStorage.list(fatherUid));
-  }, [fatherUid]);
+    let cancelled = false;
 
-  const handleDelete = (draftId: string) => {
-    draftStorage.delete(fatherUid, draftId);
-    setDrafts(draftStorage.list(fatherUid));
-    setConfirmDelete(null);
+    (async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        // Pick up any drafts still in this browser's localStorage first.
+        await draftStorage.migrateLocal(fatherUid);
+        const list = await draftStorage.list(fatherUid);
+        if (!cancelled) setDrafts(list);
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "ረቂቆችን መጫን አልተቻለም (Could not load drafts)"
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fatherUid, reloadKey]);
+
+  const handleDelete = async (draftId: string) => {
+    setDeleting(draftId);
+    setError(null);
+    try {
+      await draftStorage.delete(fatherUid, draftId);
+      setDrafts((prev) => prev.filter((draft) => draft.draftId !== draftId));
+      setConfirmDelete(null);
+      onChanged?.();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "ረቂቁን መሰረዝ አልተቻለም (Could not delete draft)"
+      );
+    } finally {
+      setDeleting(null);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+        <Loader2 className="h-8 w-8 animate-spin text-amber-500" />
+        <p className="text-xs font-bold text-slate-500">
+          ረቂቆችን በመጫን ላይ... (Loading drafts)
+        </p>
+      </div>
+    );
+  }
+
+  if (error && drafts.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 py-16 text-center">
+        <div className="rounded-full bg-red-50 p-5">
+          <FileEdit className="h-10 w-10 text-red-400" />
+        </div>
+        <div>
+          <h3 className="text-base font-black text-slate-700">
+            ረቂቆችን መጫን አልተቻለም
+          </h3>
+          <p className="mt-1 max-w-xs text-xs text-slate-500 leading-relaxed">
+            {error}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setReloadKey((key) => key + 1)}
+          className="mt-2 flex items-center gap-2 rounded-2xl bg-slate-900 px-6 py-3 text-xs font-black uppercase tracking-widest text-amber-300 hover:bg-amber-600 hover:text-white transition-colors"
+        >
+          <RefreshCcw className="h-4 w-4" />
+          እንደገና ይሞክሩ
+        </button>
+      </div>
+    );
+  }
 
   if (drafts.length === 0) {
     return (
@@ -76,6 +164,12 @@ export function DraftsPanel({
           ፎቶ ሳይኖር የተቀመጡ ምዝገባዎች። ፎቶ ሲሟላ «ቀጥል» ብለው ምዝገባ ያጠናቅቁ።
         </p>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-xs font-bold text-red-700">
+          {error}
+        </div>
+      )}
 
       {/* Draft cards */}
       {drafts.map((draft) => {
@@ -130,9 +224,14 @@ export function DraftsPanel({
                   <button
                     type="button"
                     onClick={() => handleDelete(draft.draftId)}
-                    className="rounded-lg bg-red-100 px-2 py-1 text-[10px] font-black text-red-700 hover:bg-red-200"
+                    disabled={deleting === draft.draftId}
+                    className="flex items-center justify-center rounded-lg bg-red-100 px-2 py-1 text-[10px] font-black text-red-700 hover:bg-red-200 disabled:opacity-60"
                   >
-                    አረጋግጥ
+                    {deleting === draft.draftId ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      "አረጋግጥ"
+                    )}
                   </button>
                   <button
                     type="button"

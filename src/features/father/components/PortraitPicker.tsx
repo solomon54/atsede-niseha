@@ -22,12 +22,29 @@ export function PortraitPicker({
 }: PortraitPickerProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [showDeleteWarning, setShowDeleteWarning] = useState(false);
+  // Remember which preview failed so a newly selected image clears the flag
+  // without an effect (which would cause a cascading render).
+  const [failedPreview, setFailedPreview] = useState<string | null>(null);
+  const previewFailed = preview !== null && failedPreview === preview;
 
   const handleRemove = (e: React.MouseEvent) => {
     e.stopPropagation();
     onRemove();
     setShowDeleteWarning(false);
     if (fileRef.current) fileRef.current.value = "";
+  };
+
+  /**
+   * Clear the input *before* opening the picker, not after a file is chosen.
+   * Clearing the input right after selection can detach the chosen blob on
+   * some Android browsers/WebViews, which leaves the preview blank. Clearing
+   * here still lets a user re-pick the same file (onChange fires again).
+   */
+  const openPicker = () => {
+    if (fileRef.current) {
+      fileRef.current.value = "";
+      fileRef.current.click();
+    }
   };
 
   return (
@@ -39,7 +56,7 @@ export function PortraitPicker({
         key={error}
         className={cn("relative group", error && !preview && "animate-shake")}>
         <div
-          onClick={() => fileRef.current?.click()}
+          onClick={openPicker}
           className={cn(
             "w-32 h-32 rounded-[2.5rem] flex flex-col items-center justify-center cursor-pointer overflow-hidden shadow-sm transition-all duration-300 border-2",
             "hover:shadow-md active:scale-95",
@@ -49,17 +66,18 @@ export function PortraitPicker({
               ? "border-red-400 bg-red-50"
               : "bg-slate-50 border-dashed border-slate-200 hover:border-amber-300 hover:bg-amber-50/30"
           )}>
-          {preview ? (
+          {preview && !previewFailed ? (
             <img
               src={preview}
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
               alt="Portrait Preview"
+              onError={() => setFailedPreview(preview)}
             />
           ) : (
             <Camera
               className={cn(
                 "transition-colors duration-300",
-                error
+                error || previewFailed
                   ? "text-red-400"
                   : "text-slate-300 group-hover:text-amber-400"
               )}
@@ -115,7 +133,7 @@ export function PortraitPicker({
         </div>
       )}
 
-      {error && !preview && (
+      {error && (!preview || previewFailed) && (
         <div className="flex items-center gap-2 px-4 py-1.5 bg-red-50 rounded-full border border-red-100 animate-in fade-in slide-in-from-top-1">
           <span className="text-red-500 text-xs">✕</span>
           <p className="text-[10px] text-red-700 font-bold uppercase tracking-tight">
@@ -124,13 +142,22 @@ export function PortraitPicker({
         </div>
       )}
 
-      {!preview && !error && (
+      {previewFailed && !error && (
+        <div className="flex items-center gap-2 px-4 py-1.5 bg-red-50 rounded-full border border-red-100 animate-in fade-in slide-in-from-top-1">
+          <span className="text-red-500 text-xs">✕</span>
+          <p className="text-[10px] text-red-700 font-bold uppercase tracking-tight">
+            ምስሉን ማሳየት አልተቻለም። እንደገና ይሞክሩ።
+          </p>
+        </div>
+      )}
+
+      {(!preview || previewFailed) && !error && (
         <div className="text-center space-y-1">
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
             Upload Portrait
           </p>
           <p className="text-[8px] text-slate-300 font-medium uppercase">
-            JPG, PNG up to 5MB
+            JPG, PNG up to 10MB
           </p>
         </div>
       )}
@@ -144,9 +171,6 @@ export function PortraitPicker({
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) onSelect(f);
-          // Reset so selecting the same file again (or re-selecting after
-          // removal) always fires onChange.
-          e.target.value = "";
         }}
       />
     </div>

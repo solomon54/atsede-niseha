@@ -20,18 +20,20 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { BookOpen, Church, RefreshCcw, Save, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { SubmitHandler, useForm } from "react-hook-form";
+import { Resolver, SubmitHandler, useForm } from "react-hook-form";
 
 import { SanctuarySurface } from "@/shared/components/ui/sanctuary-surface";
 import { getTodayEthiopian } from "@/shared/utils/calendar/ethiopianCalendar";
 import { cn } from "@/shared/utils/utils";
 import { validateEmailAddress } from "@/shared/validations/email";
 
+import { sanitizeDraftData } from "../services/draftSchema";
+import { draftStorage, RegistrationDraft } from "../services/draftStorage";
 import {
   RegisterChildFormData,
   RegisterChildSchema,
 } from "../services/validators";
-import { draftStorage, RegistrationDraft } from "../services/draftStorage";
+import { DraftsPanel } from "./DraftsPanel";
 import {
   AcademicSection,
   ConnectSection,
@@ -41,9 +43,9 @@ import {
 } from "./FormModules";
 import { PortraitPicker } from "./PortraitPicker";
 import { TokenSanctuary } from "./TokenSanctuary";
-import { DraftsPanel } from "./DraftsPanel";
 
 const EMAIL_VERIFIED_MESSAGE = "ኢሜይሉ ተረጋግጧል ✞ (Email verified)";
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
 /**
  * Asks the server to verify the address (syntax + blocklist + MX). The server
@@ -106,6 +108,7 @@ export default function RegisterChildForm({
   const [view, setView] = useState<View>("register");
   const [preview, setPreview] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [status, setStatus] = useState<{
     type: "success" | "error" | "draft";
     text: string;
@@ -120,14 +123,35 @@ export default function RegisterChildForm({
   // Track draft count for the badge on the drafts button
   const [draftCount, setDraftCount] = useState(0);
 
-  // Refresh draft count whenever the view changes or a draft is saved/deleted
-  const refreshDraftCount = useCallback(() => {
-    setDraftCount(draftStorage.list(fatherId).length);
+  // Refresh the badge count from the server-backed draft store.
+  const refreshDraftCount = useCallback(async () => {
+    try {
+      const drafts = await draftStorage.list(fatherId);
+      setDraftCount(drafts.length);
+    } catch {
+      // Keep the previous count if the network is unavailable.
+    }
   }, [fatherId]);
 
+  // On mount: push any legacy localStorage drafts up to the server, then
+  // load the authoritative count.
   useEffect(() => {
-    refreshDraftCount();
-  }, [refreshDraftCount]);
+    let cancelled = false;
+
+    (async () => {
+      try {
+        await draftStorage.migrateLocal(fatherId);
+      } catch {
+        // Migration is best-effort; listing below still works.
+      }
+      if (cancelled) return;
+      await refreshDraftCount();
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fatherId, refreshDraftCount]);
 
   // ─────────────────────────────────────────────
   // FORM SETUP
@@ -142,7 +166,7 @@ export default function RegisterChildForm({
     getValues,
     formState: { errors, isSubmitting },
   } = useForm<RegisterChildFormData>({
-    resolver: zodResolver(RegisterChildSchema) as any,
+    resolver: zodResolver(RegisterChildSchema) as unknown as Resolver<RegisterChildFormData>,
     mode: "all",
     defaultValues: {
       fullToken: "",
@@ -257,15 +281,62 @@ export default function RegisterChildForm({
   // PHOTO HANDLING
   // ─────────────────────────────────────────────
   const handlePhotoSelect = (selectedFile: File) => {
-    setFile(selectedFile);
-    const objectUrl = URL.createObjectURL(selectedFile);
-    setPreview(objectUrl);
-    setValue("photoUrl", objectUrl, { shouldValidate: true });
+    setPhotoError(null);
+
+    // Some Android pickers report an empty or generic MIME type for a valid
+    // gallery image, so be lenient and let the preview decide.
+    const mime = (selectedFile.type || "").toLowerCase();
+    const looksLikeImage =
+      mime.startsWith("image/") ||
+      mime === "" ||
+      mime === "application/octet-stream" ||
+      /\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(selectedFile.name);
+
+    if (!looksLikeImage) {
+      setPhotoError(
+        "እባክዎ የምስል ፋይል ይምረጡ (Please select an image file)"
+      );
+      return;
+    }
+
+    if (selectedFile.size > MAX_PHOTO_BYTES) {
+      setPhotoError(
+        "ምስሉ ከ10MB መብለጥ የለበትም (Image must be under 10MB)"
+      );
+      return;
+    }
+
+    // Read into a self-contained data URL. Unlike blob object URLs, this keeps
+    // working on Android browsers/WebViews that detach the file when the
+    // input is reset, and it survives re-renders.
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      if (!result) {
+        setPhotoError(
+          "ምስሉን ማሳየት አልተቻለም። እንደገና ይሞክሩ። (Could not preview image)"
+        );
+        return;
+      }
+      setFile(selectedFile);
+      setPreview(result);
+      setValue("photoUrl", result, { shouldValidate: true });
+    };
+
+    reader.onerror = () => {
+      setPhotoError(
+        "ምስሉን ማንበብ አልተቻለም። እንደገና ይሞክሩ። (Could not read image)"
+      );
+    };
+
+    reader.readAsDataURL(selectedFile);
   };
 
   const removePhoto = () => {
     setFile(null);
     setPreview(null);
+    setPhotoError(null);
     setValue("photoUrl", "", { shouldValidate: true });
   };
 
@@ -290,12 +361,23 @@ export default function RegisterChildForm({
     }
     setSavingDraft(true);
     try {
-      // Strip photoUrl — drafts never store photos
-      const { photoUrl: _photoUrl, ...draftData } = values;
-      const savedId = draftStorage.save(fatherId, draftData, currentDraftId);
+      // Drafts never store photos — sanitize also strips photoUrl and any
+      // unexpected fields before the server sees them.
+      const draftData = sanitizeDraftData(values);
+      const savedId = await draftStorage.save(
+        fatherId,
+        draftData,
+        currentDraftId
+      );
       setCurrentDraftId(savedId);
-      refreshDraftCount();
+      await refreshDraftCount();
       setStatus({ type: "draft", text: "ረቂቁ ተቀምጧል ✓ — ፎቶ ሲሟላ ወደ ረቂቆቼ ሂደው ቀጥሉ።" });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "ረቂቁን ማስቀመጥ አልተቻለም። እንደገና ይሞክሩ።";
+      setStatus({ type: "error", text: message });
     } finally {
       setSavingDraft(false);
     }
@@ -305,12 +387,14 @@ export default function RegisterChildForm({
   // DRAFT RESUME (called from DraftsPanel)
   // ─────────────────────────────────────────────
   const handleResumeDraft = (draft: RegistrationDraft) => {
-    const d = draft.data;
-    // Restore every field from the draft
-    const fields: Array<[keyof typeof d, any]> = Object.entries(d) as any;
-    fields.forEach(([key, value]) => {
-      setValue(key as any, value);
-    });
+    // Restore every field from the draft. Values are cast because the draft is
+    // a partial form snapshot; RHF validates on the next interaction.
+    const entries = Object.entries(draft.data) as Array<
+      [keyof RegisterChildFormData, RegisterChildFormData[keyof RegisterChildFormData]]
+    >;
+    for (const [key, value] of entries) {
+      setValue(key as never, value as never, { shouldValidate: false });
+    }
     // Photo must be re-added — do not restore it from draft
     removePhoto();
     setCurrentDraftId(draft.draftId);
@@ -411,9 +495,13 @@ export default function RegisterChildForm({
 
       // SUCCESS — delete the draft if one was being completed
       if (currentDraftId) {
-        draftStorage.delete(fatherId, currentDraftId);
+        try {
+          await draftStorage.delete(fatherId, currentDraftId);
+        } catch {
+          // The child is registered; a stale draft is harmless.
+        }
         setCurrentDraftId(undefined);
-        refreshDraftCount();
+        await refreshDraftCount();
       }
 
       setStatus({ type: "success", text: "የልጁ መረጃ በክብር ተመዝግቧል ✞" });
@@ -492,6 +580,7 @@ export default function RegisterChildForm({
               fatherUid={fatherId}
               onResume={handleResumeDraft}
               onNewRegistration={() => { setView("register"); }}
+              onChanged={() => void refreshDraftCount()}
             />
           </div>
         )}
@@ -533,19 +622,19 @@ export default function RegisterChildForm({
               <IdentitySection
                 register={register}
                 errors={errors}
-                control={control as any}
+                control={control}
               />
-              <GeographySection control={control as any} errors={errors} />
+              <GeographySection control={control} errors={errors} />
               <AcademicSection
                 register={register}
-                control={control as any}
+                control={control}
                 errors={errors}
                 setValue={setValue}
               />
               <ConnectSection
                 register={register}
                 errors={errors}
-                control={control as any}
+                control={control}
                 emailVerification={emailVerification}
               />
             </div>
@@ -556,7 +645,7 @@ export default function RegisterChildForm({
                 preview={preview}
                 onSelect={handlePhotoSelect}
                 onRemove={removePhoto}
-                error={errors.photoUrl?.message}
+                error={photoError || errors.photoUrl?.message}
               />
 
               {/* Submit */}
