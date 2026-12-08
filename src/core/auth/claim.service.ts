@@ -7,8 +7,8 @@ import {
   provisionFamilyChannels,
 } from "@/features/messaging/services/channelProvision.service";
 import { UID } from "@/features/messaging/types/messaging.types";
-import { adminAuth, adminDb } from "@/services/firebase/admin";
 import { verifyEmailDeliverability } from "@/services/email/email.service";
+import { adminAuth, adminDb } from "@/services/firebase/admin";
 import { validateEmailAddress } from "@/shared/validations/email";
 
 import { AuthError } from "./auth.errors";
@@ -22,7 +22,7 @@ import { createSessionFromUid } from "./session.service";
  */
 const ClaimSchema = z.object({
   eotcUid: z.string().trim().min(4),
-  password: z.string().min(8),
+  password: z.string().min(6),
   /**
    * Role is optional: the mobile gateway does not know the role of every
    * account it previews. When omitted we resolve it from Firestore, which is

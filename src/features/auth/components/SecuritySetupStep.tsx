@@ -52,7 +52,7 @@ export default function SecuritySetupStep({ context, onBack }: Props) {
   const isNewAccount = !context.accountClaimed;
   const isFormValid = useMemo(() => {
     if (isNewAccount)
-      return password.length >= 8 && password === confirmPassword;
+      return password.length >= 6 && password === confirmPassword;
     return password.length > 0;
   }, [isNewAccount, password, confirmPassword]);
 

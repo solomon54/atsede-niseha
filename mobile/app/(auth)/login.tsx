@@ -147,8 +147,8 @@ export default function LoginScreen() {
       }
     } else {
       // Claim flow
-      if (!password || password.length < 8) {
-        setError("የይለፍ ቃል ቢያንስ 8 ፊደላት መሆን አለበት");
+      if (!password || password.length < 6) {
+        setError("የይለፍ ቃል ቢያንስ 6 ፊደላት መሆን አለበት");
         return;
       }
       const emailClean = email.trim().toLowerCase();
@@ -447,7 +447,7 @@ export default function LoginScreen() {
                 <Text style={styles.fieldLabel}>
                   {context.accountClaimed
                     ? "የይለፍ ቃል"
-                    : "አዲስ የይለፍ ቃል (ቢያንስ 8 ፊደላት)"}
+                    : "አዲስ የይለፍ ቃል (ቢያንስ 6 ፊደላት)"}
                 </Text>
                 <View style={styles.passwordFieldWrapper}>
                   <TextInput

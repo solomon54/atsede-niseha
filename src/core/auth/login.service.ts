@@ -9,7 +9,7 @@ import { createSession, createSessionFromUid } from "./session.service";
 
 const LoginSchema = z.object({
   eotcUid: z.string().min(3),
-  password: z.string().min(8),
+  password: z.string().min(6),
 });
 
 /**

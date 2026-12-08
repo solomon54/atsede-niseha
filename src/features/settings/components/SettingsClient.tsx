@@ -114,7 +114,7 @@ export default function SettingsClient({ role, uid, email }: Props) {
     e.preventDefault();
     setPwError(null);
     if (newPw !== confirmPw) { setPwError("ይለፍ ቃሎቹ አይዛመዱም"); return; }
-    if (newPw.length < 8) { setPwError("ቢያንስ 8 ፊደላት መሆን አለበት"); return; }
+    if (newPw.length < 6) { setPwError("ቢያንስ 6 ፊደላት መሆን አለበት"); return; }
     setPwLoading(true);
     try {
       const res = await fetch("/api/auth/change-password", {
@@ -268,7 +268,7 @@ export default function SettingsClient({ role, uid, email }: Props) {
               <PasswordInput label="የአሁኑ ይለፍ ቃል" sub="Current password"
                 value={currentPw} onChange={setCurrentPw} show={showPw}
                 onToggleShow={() => setShowPw((v) => !v)} />
-              <PasswordInput label="አዲስ ይለፍ ቃል" sub="New password (min 8 chars)"
+              <PasswordInput label="አዲስ ይለፍ ቃል" sub="New password (min 6 chars)"
                 value={newPw} onChange={setNewPw} show={showPw}
                 onToggleShow={() => setShowPw((v) => !v)} />
               <PasswordInput label="አዲስ ይለፍ ቃል አረጋግጥ" sub="Confirm new password"

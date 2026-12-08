@@ -7,7 +7,7 @@ import { adminAuth } from "@/services/firebase/admin";
 
 const Schema = z.object({
   currentPassword: z.string().min(1),
-  newPassword: z.string().min(8, "የይለፍ ቃል ቢያንስ 8 ፊደላት መሆን አለበት"),
+  newPassword: z.string().min(6, "የይለፍ ቃል ቢያንስ 6 ፊደላት መሆን አለበት"),
 });
 
 export async function POST(req: NextRequest) {
