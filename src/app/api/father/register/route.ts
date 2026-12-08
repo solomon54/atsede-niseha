@@ -107,13 +107,20 @@ export async function POST(req: Request): Promise<NextResponse> {
     /**
      * Phase 7: Dispatch Email with Token and Deep Link
      */
+    let emailDelivered = false;
+    let emailProvider: string | undefined;
+
     if (childData.email) {
       const emailResult = await sendChildRegistrationEmail(
         childData.email,
         childData.secularName,
         fatherName,
-        childData.fullToken
+        childData.fullToken,
+        childData.christianName
       );
+
+      emailDelivered = emailResult.success;
+      emailProvider = emailResult.provider;
 
       if (!emailResult.success) {
         console.warn(
@@ -129,6 +136,14 @@ export async function POST(req: Request): Promise<NextResponse> {
       message:
         "Spiritual child record successfully indexed in the Sanctuary ledger ✞",
       id: result.id,
+      token: childData.fullToken,
+      emailDelivered,
+      emailProvider,
+      child: {
+        secularName: childData.secularName,
+        christianName: childData.christianName,
+        email: childData.email,
+      },
     });
   } catch (error: unknown) {
     /**

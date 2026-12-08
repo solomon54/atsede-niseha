@@ -54,7 +54,7 @@ export default function FatherDashboardClient({
   const [channelCount, setChannelCount] = useState<number | null>(null);
   const [loadingChannels, setLoadingChannels] = useState(true);
 
-  const { data, loading, refetch } = useChildren(fatherEotcId);
+  const { data, loading, refetch, refreshQuietly } = useChildren(fatherEotcId);
   const children = (data || []) as StudentRecord[];
 
   useEffect(() => {
@@ -181,7 +181,8 @@ export default function FatherDashboardClient({
                     <RegisterChildForm
                       fatherId={fatherId}
                       fatherEotcId={fatherEotcId}
-                      onSuccess={() => {
+                      onSuccess={() => refreshQuietly()}
+                      onViewChildren={() => {
                         refetch();
                         setActiveTab("directory");
                       }}

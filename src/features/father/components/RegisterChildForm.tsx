@@ -42,6 +42,7 @@ import {
   IdentitySection,
 } from "./FormModules";
 import { PortraitPicker } from "./PortraitPicker";
+import { RegistrationSuccess } from "./RegistrationSuccess";
 import { TokenSanctuary } from "./TokenSanctuary";
 
 const EMAIL_VERIFIED_MESSAGE = "ኢሜይሉ ተረጋግጧል ✞ (Email verified)";
@@ -227,14 +228,24 @@ interface RegisterChildFormProps {
   fatherId: string;
   fatherEotcId: string;
   onSuccess?: () => void;
+  onViewChildren?: () => void;
 }
 
 type View = "register" | "drafts";
+
+interface RegisteredChild {
+  secularName: string;
+  christianName: string;
+  email: string;
+  token: string;
+  emailDelivered: boolean | null;
+}
 
 export default function RegisterChildForm({
   fatherId,
   fatherEotcId,
   onSuccess,
+  onViewChildren,
 }: RegisterChildFormProps) {
   // ─────────────────────────────────────────────
   // LOCAL STATE
@@ -256,6 +267,9 @@ export default function RegisterChildForm({
   const [savingDraft, setSavingDraft] = useState(false);
   // Track draft count for the badge on the drafts button
   const [draftCount, setDraftCount] = useState(0);
+  // When set, the register view shows the post-registration success screen
+  // (with the covenant key) instead of navigating away automatically.
+  const [registered, setRegistered] = useState<RegisteredChild | null>(null);
 
   // Refresh the badge count from the server-backed draft store.
   const refreshDraftCount = useCallback(async () => {
@@ -553,9 +567,21 @@ export default function RegisterChildForm({
     }
     // Photo must be re-added — do not restore it from draft
     removePhoto();
+    setRegistered(null);
     setCurrentDraftId(draft.draftId);
     setView("register");
     setStatus({ type: "draft", text: "ረቂቁ ተመልሷል — ፎቶ ያክሉ ከዚያ ምዝገባ ያጠናቅቁ።" });
+  };
+
+  // ─────────────────────────────────────────────
+  // START A FRESH REGISTRATION (from success screen)
+  // ─────────────────────────────────────────────
+  const handleRegisterAnother = () => {
+    setRegistered(null);
+    setStatus(null);
+    reset();
+    removePhoto();
+    generateFullToken();
   };
 
   // ─────────────────────────────────────────────
@@ -660,10 +686,25 @@ export default function RegisterChildForm({
         await refreshDraftCount();
       }
 
-      setStatus({ type: "success", text: "የልጁ መረጃ በክብር ተመዝግቧል ✞" });
-      reset({}, { keepValues: false, keepErrors: false });
-      removePhoto();
-      generateFullToken();
+      // Read the server result so we know whether the email was really sent.
+      const result = (await res.json().catch(() => ({}))) as {
+        token?: string;
+        emailDelivered?: boolean;
+      };
+
+      // Keep the Father on this form and show the covenant key + details.
+      // No automatic redirect to the children list.
+      setRegistered({
+        secularName: data.secularName,
+        christianName: data.christianName,
+        email: data.email,
+        token: result.token || data.fullToken || currentToken || "",
+        emailDelivered:
+          typeof result.emailDelivered === "boolean"
+            ? result.emailDelivered
+            : null,
+      });
+      setStatus(null);
       onSuccess?.();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "የኔትወርክ ችግር ተፈጥሯል (Network error)";
@@ -714,7 +755,10 @@ export default function RegisterChildForm({
             {view === "drafts" && (
               <button
                 type="button"
-                onClick={() => setView("register")}
+                onClick={() => {
+                  if (registered) handleRegisterAnother();
+                  setView("register");
+                }}
                 className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-amber-300 hover:bg-amber-600 hover:text-white transition-colors"
               >
                 <UserPlus className="h-3.5 w-3.5" />
@@ -735,7 +779,10 @@ export default function RegisterChildForm({
             <DraftsPanel
               fatherUid={fatherId}
               onResume={handleResumeDraft}
-              onNewRegistration={() => { setView("register"); }}
+              onNewRegistration={() => {
+                if (registered) handleRegisterAnother();
+                setView("register");
+              }}
               onChanged={() => void refreshDraftCount()}
             />
           </div>
@@ -743,6 +790,17 @@ export default function RegisterChildForm({
 
         {/* ── REGISTER VIEW ── */}
         {view === "register" && (
+          registered ? (
+            <RegistrationSuccess
+              secularName={registered.secularName}
+              christianName={registered.christianName}
+              email={registered.email}
+              token={registered.token}
+              emailDelivered={registered.emailDelivered}
+              onRegisterAnother={handleRegisterAnother}
+              onViewChildren={() => onViewChildren?.()}
+            />
+          ) : (
           <form
             onSubmit={handleSubmit(onSubmit)}
             className="space-y-6 md:space-y-10"
@@ -850,6 +908,7 @@ export default function RegisterChildForm({
               </button>
             </div>
           </form>
+          )
         )}
       </SanctuarySurface>
 

@@ -7,19 +7,44 @@ import {
 } from "@/shared/validations/email";
 
 const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+const RESEND_API_URL = "https://api.resend.com/emails";
 
 /**
- * Brevo sender identity.
+ * Sender identity.
  *
- * `BREVO_SENDER_EMAIL` must be the address (or domain) verified in the Brevo
- * dashboard. Without a purchased domain Brevo still allows a single verified
- * sender address, which is why this provider was chosen.
+ * Brevo v3 API keys start with `xkeysib-`. A key starting with `xsmtpsib-` is
+ * an SMTP relay key and is *not* accepted by the v3 REST API, so we ignore it
+ * here rather than firing a request that always returns 401.
  */
 const BREVO_API_KEY = process.env.BREVO_API_KEY?.trim();
 const BREVO_SENDER_EMAIL =
   process.env.BREVO_SENDER_EMAIL?.trim() || "atsedenis@gmail.com";
 const BREVO_SENDER_NAME =
   process.env.BREVO_SENDER_NAME?.trim() || "አጸደ ንሰሐ";
+
+/**
+ * Resend fallback. `EMAIL_FROM` (or `RESEND_FROM`) must be an address on a
+ * verified sending domain. `noreply@gixnexus.net.et` is the domain already
+ * registered in the project's Resend account.
+ */
+const RESEND_API_KEY = process.env.RESEND_API_KEY?.trim();
+const EMAIL_FROM =
+  process.env.EMAIL_FROM?.trim() ||
+  process.env.RESEND_FROM?.trim() ||
+  "noreply@gixnexus.net.et";
+const EMAIL_FROM_NAME =
+  process.env.EMAIL_FROM_NAME?.trim() || BREVO_SENDER_NAME;
+
+const APP_URL = (
+  process.env.NEXT_PUBLIC_APP_URL || "https://atsede-niseha-v1.vercel.app"
+).replace(/\/+$/, "");
+
+const hasBrevoApiKey = Boolean(BREVO_API_KEY?.startsWith("xkeysib-"));
+
+function redact(value: unknown): string {
+  if (typeof value === "string") return value.slice(0, 3) + "…";
+  return "unknown";
+}
 
 export type EmailDeliverabilityCode =
   | EmailValidationCode
@@ -115,29 +140,126 @@ export async function verifyEmailDeliverability(
   };
 }
 
+export interface SendEmailResult {
+  success: boolean;
+  provider?: "brevo" | "resend";
+  status?: number;
+  error?: unknown;
+}
+
+interface RegistrationEmailContent {
+  toEmail: string;
+  childName: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+
+async function sendViaBrevo(
+  content: RegistrationEmailContent,
+  apiKey: string
+): Promise<SendEmailResult> {
+  try {
+    const response = await fetch(BREVO_API_URL, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "api-key": apiKey,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: {
+          name: BREVO_SENDER_NAME,
+          email: BREVO_SENDER_EMAIL,
+        },
+        to: [{ email: content.toEmail, name: content.childName }],
+        subject: content.subject,
+        htmlContent: content.html,
+        textContent: content.text,
+      }),
+    });
+
+    const data: unknown = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      console.error("[Brevo Email Sending Failed]", response.status, data);
+      return {
+        success: false,
+        provider: "brevo",
+        status: response.status,
+        error: data,
+      };
+    }
+    return { success: true, provider: "brevo" };
+  } catch (error) {
+    console.error("[Brevo Email Sending Failed]", error);
+    return { success: false, provider: "brevo", error };
+  }
+}
+
+async function sendViaResend(
+  content: RegistrationEmailContent,
+  apiKey: string
+): Promise<SendEmailResult> {
+  try {
+    const response = await fetch(RESEND_API_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        from: `${EMAIL_FROM_NAME} <${EMAIL_FROM}>`,
+        to: [content.toEmail],
+        subject: content.subject,
+        html: content.html,
+        text: content.text,
+      }),
+    });
+
+    const data: unknown = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      console.error("[Resend Email Sending Failed]", response.status, data);
+      return {
+        success: false,
+        provider: "resend",
+        status: response.status,
+        error: data,
+      };
+    }
+    return { success: true, provider: "resend" };
+  } catch (error) {
+    console.error("[Resend Email Sending Failed]", error);
+    return { success: false, provider: "resend", error };
+  }
+}
+
 /**
- * Sends the sanctuary token to the spiritual child via Brevo's transactional
- * email API. When no API key is configured (local development) the email is
- * logged instead so registration can still be exercised end-to-end.
+ * Sends the covenant token and site URL to the spiritual child.
+ *
+ * Provider order:
+ *   1. Brevo v3 API — only when the key is a real v3 key (`xkeysib-`).
+ *   2. Resend — when `RESEND_API_KEY` is set and `EMAIL_FROM` belongs to a
+ *      verified sending domain.
+ *
+ * The returned result tells the registration API whether the message was
+ * actually accepted, so the success screen can fall back to "copy the key and
+ * deliver it yourself" instead of pretending the email went out.
  */
 export async function sendChildRegistrationEmail(
   toEmail: string,
   childName: string,
   fatherName: string,
-  token: string
-) {
-  if (!BREVO_API_KEY) {
-    console.warn("[Email Service] BREVO_API_KEY not found. Email not sent.");
-    console.warn(`[Mock Email] To: ${toEmail}, Token: ${token}`);
-    return { success: true, mock: true };
-  }
+  token: string,
+  christianName?: string
+): Promise<SendEmailResult> {
+  const claimLink = `${APP_URL}/claim?token=${token}`;
+  const displayName = christianName
+    ? `${childName} (${christianName})`
+    : childName;
+  const subject =
+    "አጸደ ንሰሐ - መንፈሳዊ የቃል ኪዳን ቁልፍ (Your Spiritual Token)";
 
-  // Next.js base URL - falls back to production domain
-  const baseUrl =
-    process.env.NEXT_PUBLIC_APP_URL || "https://atsede-niseha-v1.vercel.app";
-  const claimLink = `${baseUrl}/claim?token=${token}`;
-
-  const htmlContent = `
+  const html = `
     <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; background-color: #fdfcf6; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0;">
       <h2 style="color: #0f172a; text-align: center; font-size: 24px;">አጸደ ንሰሐ</h2>
       <p style="text-align: center; color: #b45309; font-size: 12px; letter-spacing: 2px; text-transform: uppercase;">Ecclesiastical Gateway</p>
@@ -145,7 +267,7 @@ export async function sendChildRegistrationEmail(
       <hr style="border-color: #fef3c7; margin: 20px 0;" />
 
       <p style="color: #334155; font-size: 16px;">
-        የተከበሩ <strong>${childName}</strong>፣
+        የተከበሩ <strong>${displayName}</strong>፣
       </p>
       <p style="color: #334155; font-size: 16px; line-height: 1.6;">
         በአባታችን <strong>${fatherName}</strong> የንሰሐ ልጅ ሆነው ስለተመዘገቡ እንኳን ደስ አለዎት።
@@ -167,6 +289,7 @@ export async function sendChildRegistrationEmail(
       </div>
 
       <p style="color: #64748b; font-size: 12px; text-align: center; margin-top: 24px; line-height: 1.6;">
+        የመግቢያ አድራሻ (Site): <a href="${APP_URL}" style="color: #b45309; word-break: break-all;">${APP_URL}</a><br />
         አልተሳካም ካለዎት ይህን ሊንክ ይጠቀሙ፦<br />
         <a href="${claimLink}" style="color: #b45309; word-break: break-all;">${claimLink}</a>
       </p>
@@ -178,51 +301,57 @@ export async function sendChildRegistrationEmail(
     </div>
   `;
 
-  const textContent = [
+  const text = [
     `አጸደ ንሰሐ - መንፈሳዊ የቃል ኪዳን ቁልፍ`,
     ``,
-    `የተከበሩ ${childName}፣`,
+    `የተከበሩ ${displayName}፣`,
     `በአባታችን ${fatherName} የንሰሐ ልጅ ሆነው ስለተመዘገቡ እንኳን ደስ አለዎት።`,
     ``,
     `የእርስዎ መለያ (TOKEN): ${token}`,
     ``,
+    `የመግቢያ አድራሻ (Site): ${APP_URL}`,
     `ወደ ሲስተሙ ለመግባት: ${claimLink}`,
     ``,
     `ይህ መልዕክት የተላከው በሲስተሙ ነው። እባክዎ ለዚህ ኢሜይል ምላሽ አይስጡ።`,
     `This is an automated message. Please do not reply.`,
   ].join("\n");
 
-  try {
-    const response = await fetch(BREVO_API_URL, {
-      method: "POST",
-      headers: {
-        accept: "application/json",
-        "api-key": BREVO_API_KEY,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        sender: {
-          name: BREVO_SENDER_NAME,
-          email: BREVO_SENDER_EMAIL,
-        },
-        to: [{ email: toEmail, name: childName }],
-        subject:
-          "አጸደ ንሰሐ - መንፈሳዊ የቃል ኪዳን ቁልፍ (Your Spiritual Token)",
-        htmlContent,
-        textContent,
-      }),
-    });
+  const content: RegistrationEmailContent = {
+    toEmail,
+    childName,
+    subject,
+    html,
+    text,
+  };
 
-    const data: unknown = await response.json().catch(() => ({}));
+  const failures: string[] = [];
 
-    if (!response.ok) {
-      console.error("[Brevo Email Sending Failed]", response.status, data);
-      return { success: false, status: response.status, error: data };
-    }
-
-    return { success: true, data };
-  } catch (error) {
-    console.error("[Email Sending Failed]", error);
-    return { success: false, error };
+  if (hasBrevoApiKey && BREVO_API_KEY) {
+    const brevo = await sendViaBrevo(content, BREVO_API_KEY);
+    if (brevo.success) return brevo;
+    failures.push(`brevo:${brevo.status ?? "error"}`);
+  } else if (BREVO_API_KEY) {
+    console.warn(
+      "[Email Service] BREVO_API_KEY looks like an SMTP key, not a v3 API key:",
+      redact(BREVO_API_KEY),
+      "— skipping Brevo."
+    );
   }
+
+  if (RESEND_API_KEY) {
+    const resend = await sendViaResend(content, RESEND_API_KEY);
+    if (resend.success) return resend;
+    failures.push(`resend:${resend.status ?? "error"}`);
+  }
+
+  if (!hasBrevoApiKey && !RESEND_API_KEY) {
+    console.warn("[Email Service] No usable email provider configured.");
+  }
+  console.warn(`[Email Service] Registration email was not sent to ${toEmail}.`);
+  console.warn(`[Email Service] Token: ${token} | Site: ${APP_URL}`);
+
+  return {
+    success: false,
+    error: failures.join(", ") || "No usable email provider configured",
+  };
 }
