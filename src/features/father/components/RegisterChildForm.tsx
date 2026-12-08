@@ -45,7 +45,141 @@ import { PortraitPicker } from "./PortraitPicker";
 import { TokenSanctuary } from "./TokenSanctuary";
 
 const EMAIL_VERIFIED_MESSAGE = "ኢሜይሉ ተረጋግጧል ✞ (Email verified)";
-const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const MAX_ORIGINAL_PHOTO_BYTES = 25 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // Vercel serverless body limit is ~4.5 MB
+const MAX_PHOTO_DIMENSION = 1600;
+const JPEG_QUALITY = 0.84;
+
+/**
+ * Downscale/compress an image in the browser before preview + upload.
+ * This avoids Vercel's 4.5 MB request limit and prevents huge camera photos
+ * (e.g. 50 MP phone images) from failing or stalling on low-memory devices.
+ * Falls back to the original file if decoding/compression is unavailable.
+ */
+interface DecodedImage {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  dispose: () => void;
+}
+
+/** Decode an image file, preferring createImageBitmap for correct EXIF orientation. */
+async function decodeImage(file: File): Promise<DecodedImage> {
+  if (typeof createImageBitmap === "function") {
+    const optionSets: Array<ImageBitmapOptions | undefined> = [
+      { imageOrientation: "from-image" } as ImageBitmapOptions,
+      undefined,
+    ];
+    for (const options of optionSets) {
+      try {
+        const bitmap = options
+          ? await createImageBitmap(file, options)
+          : await createImageBitmap(file);
+        return {
+          source: bitmap,
+          width: bitmap.width,
+          height: bitmap.height,
+          dispose: () => {
+            try {
+              bitmap.close();
+            } catch {
+              /* ignore */
+            }
+          },
+        };
+      } catch {
+        /* try the next strategy, then the <img> decoder */
+      }
+    }
+  }
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const el = new Image();
+    el.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(el);
+    };
+    el.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("decode-failed"));
+    };
+    el.src = url;
+  });
+
+  return {
+    source: img,
+    width: img.naturalWidth,
+    height: img.naturalHeight,
+    dispose: () => {
+      /* nothing to release */
+    },
+  };
+}
+
+/**
+ * Downscale/compress an image in the browser before preview + upload.
+ * This avoids Vercel's 4.5 MB request limit and prevents huge camera photos
+ * (e.g. 50 MP phone images) from failing or stalling on low-memory devices.
+ *
+ * Throws when the browser cannot decode the file (e.g. an unsupported format),
+ * so the caller can show a clear message instead of a blank preview.
+ */
+async function downscalePhoto(file: File): Promise<File> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return file;
+  }
+  if (file.type === "image/gif") return file; // preserve animation
+
+  const decoded = await decodeImage(file);
+
+  try {
+    const { source, width, height } = decoded;
+    if (!width || !height) throw new Error("decode-failed");
+
+    // Try progressively smaller/lighter encodes until we fit the upload limit.
+    const attempts: ReadonlyArray<readonly [number, number]> = [
+      [MAX_PHOTO_DIMENSION, JPEG_QUALITY],
+      [MAX_PHOTO_DIMENSION, 0.72],
+      [1280, 0.72],
+    ];
+
+    let blob: Blob | null = null;
+    for (const [maxDim, quality] of attempts) {
+      const scale = Math.min(1, maxDim / Math.max(width, height));
+      const targetW = Math.max(1, Math.round(width * scale));
+      const targetH = Math.max(1, Math.round(height * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("encode-failed");
+      ctx.drawImage(source, 0, 0, targetW, targetH);
+
+      const encoded = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", quality)
+      );
+      if (encoded) blob = encoded;
+      if (blob && blob.size <= MAX_UPLOAD_BYTES) break;
+    }
+
+    if (!blob) throw new Error("encode-failed");
+
+    // Never make an already-small file larger.
+    if (file.size > 0 && blob.size >= file.size && file.size <= MAX_UPLOAD_BYTES) {
+      return file;
+    }
+
+    const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+    return new File([blob], name, {
+      type: "image/jpeg",
+      lastModified: Date.now(),
+    });
+  } finally {
+    decoded.dispose();
+  }
+}
 
 /**
  * Asks the server to verify the address (syntax + blocklist + MX). The server
@@ -280,7 +414,7 @@ export default function RegisterChildForm({
   // ─────────────────────────────────────────────
   // PHOTO HANDLING
   // ─────────────────────────────────────────────
-  const handlePhotoSelect = (selectedFile: File) => {
+  const handlePhotoSelect = async (selectedFile: File) => {
     setPhotoError(null);
 
     // Some Android pickers report an empty or generic MIME type for a valid
@@ -290,7 +424,7 @@ export default function RegisterChildForm({
       mime.startsWith("image/") ||
       mime === "" ||
       mime === "application/octet-stream" ||
-      /\.(jpe?g|png|webp|gif|heic|heif|bmp)$/i.test(selectedFile.name);
+      /\.(jpe?g|png|webp|gif|heic|heif|bmp|avif)$/i.test(selectedFile.name);
 
     if (!looksLikeImage) {
       setPhotoError(
@@ -299,9 +433,31 @@ export default function RegisterChildForm({
       return;
     }
 
-    if (selectedFile.size > MAX_PHOTO_BYTES) {
+    // Guard against absurdly large files before decoding (memory safety on phones).
+    if (selectedFile.size > MAX_ORIGINAL_PHOTO_BYTES) {
       setPhotoError(
-        "ምስሉ ከ10MB መብለጥ የለበትም (Image must be under 10MB)"
+        "ምስሉ በጣም ትልቅ ነው። እባክዎ ሌላ ምስል ይምረጡ። (Image is too large to process)"
+      );
+      return;
+    }
+
+    // Downscale before preview/upload so 50 MP phone photos fit Vercel's 4.5 MB
+    // body limit and don't stall low-memory mobile browsers.
+    let fileForUpload: File;
+    try {
+      fileForUpload = await downscalePhoto(selectedFile);
+    } catch {
+      // If the browser cannot decode the file, previewing it would silently
+      // render blank — tell the user explicitly instead.
+      setPhotoError(
+        "ይህን ምስል ማንበብ አልተቻለም። እባክዎ በJPG ወይም PNG ቅርጸት ይምረጡ። (Could not read this image — choose a JPG or PNG)"
+      );
+      return;
+    }
+
+    if (fileForUpload.size > MAX_UPLOAD_BYTES) {
+      setPhotoError(
+        "ምስሉ ከ4MB በላይ ነው እና መጫን አልተቻለም። እባክዎ ሌላ ምስል ይምረጡ። (Image is still too large after compression)"
       );
       return;
     }
@@ -319,7 +475,7 @@ export default function RegisterChildForm({
         );
         return;
       }
-      setFile(selectedFile);
+      setFile(fileForUpload);
       setPreview(result);
       setValue("photoUrl", result, { shouldValidate: true });
     };
@@ -330,7 +486,7 @@ export default function RegisterChildForm({
       );
     };
 
-    reader.readAsDataURL(selectedFile);
+    reader.readAsDataURL(fileForUpload);
   };
 
   const removePhoto = () => {
@@ -645,6 +801,11 @@ export default function RegisterChildForm({
                 preview={preview}
                 onSelect={handlePhotoSelect}
                 onRemove={removePhoto}
+                onSelectEmpty={() =>
+                  setPhotoError(
+                    "ምስል አልተመረጠም። እንደገና ይሞክሩ። (No image was returned by the gallery)"
+                  )
+                }
                 error={photoError || errors.photoUrl?.message}
               />
 

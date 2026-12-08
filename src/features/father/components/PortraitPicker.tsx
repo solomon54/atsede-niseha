@@ -11,6 +11,8 @@ interface PortraitPickerProps {
   preview: string | null;
   onSelect: (file: File) => void;
   onRemove: () => void;
+  /** Called when the OS picker returns without a usable file. */
+  onSelectEmpty?: () => void;
   error?: string;
 }
 
@@ -18,6 +20,7 @@ export function PortraitPicker({
   preview,
   onSelect,
   onRemove,
+  onSelectEmpty,
   error,
 }: PortraitPickerProps) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -157,7 +160,7 @@ export function PortraitPicker({
             Upload Portrait
           </p>
           <p className="text-[8px] text-slate-300 font-medium uppercase">
-            JPG, PNG up to 10MB
+            JPG, PNG · large photos auto-compressed
           </p>
         </div>
       )}
@@ -170,7 +173,14 @@ export function PortraitPicker({
         accept="image/*"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) onSelect(f);
+          if (f) {
+            onSelect(f);
+          } else {
+            // Some Android browsers return from the gallery with an empty file
+            // list. Previously this was silent (no image, no message), which is
+            // exactly the "I picked a photo but nothing happened" report.
+            onSelectEmpty?.();
+          }
         }}
       />
     </div>
