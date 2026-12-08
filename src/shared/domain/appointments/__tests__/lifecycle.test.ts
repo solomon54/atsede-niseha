@@ -118,10 +118,11 @@ test("lifecycle: terminal states reject all transitions", () => {
 
 test("lifecycle: available actions reflect authorization and status", () => {
   const requestedByFather = base();
-  // Pending responder (child) may confirm/decline and either party may cancel REQUESTED.
+  // Pending responder (child) may confirm/decline or counter-propose, and either
+  // party may cancel REQUESTED.
   assert.deepEqual(
     getAvailableAppointmentActions(requestedByFather, child).sort(),
-    ["CANCEL", "CONFIRM", "DECLINE"].sort()
+    ["CANCEL", "CONFIRM", "DECLINE", "RESCHEDULE"].sort()
   );
   assert.deepEqual(getAvailableAppointmentActions(requestedByFather, father).sort(), ["CANCEL"]);
 
