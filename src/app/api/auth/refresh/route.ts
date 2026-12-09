@@ -1,7 +1,8 @@
 // src/app/api/auth/refresh/route.ts
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 
 import { ensureCurrentDevice } from "@/core/auth/device.service";
+import { maybeSendNewDeviceAlert } from "@/core/auth/device-alert.service";
 import { requireSession } from "@/core/auth/requireSession";
 import { createSessionFromUid } from "@/core/auth/session.service";
 
@@ -22,7 +23,22 @@ export async function GET(req: NextRequest) {
     // web clients (which carry a cookie jar) are tracked; native clients send a
     // Bearer token and cannot persist a device cookie.
     if (req.cookies.get("atsede_session")?.value) {
-      await ensureCurrentDevice(session.uid).catch(() => {});
+      const device = await ensureCurrentDevice(session.uid).catch(() => null);
+      if (device?.isNew) {
+        // Run the security notice after the response is sent so the email
+        // provider never slows down app boot. `after()` keeps the serverless
+        // function alive until it completes.
+        after(() =>
+          maybeSendNewDeviceAlert({
+            uid: session.uid,
+            authTime: session.authTime,
+            deviceLabel: device.label,
+            browser: device.browser,
+            platform: device.platform,
+            ip: device.ip,
+          })
+        );
+      }
     }
 
     return NextResponse.json({

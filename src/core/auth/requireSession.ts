@@ -15,6 +15,12 @@ export interface SessionUser {
   familyId: string;
   role?: string;
   eotcUid?: string;
+  /**
+   * Firebase auth_time (seconds since epoch) — when the user actually
+   * authenticated. Used to distinguish a genuinely fresh login from a legacy
+   * session that is merely being registered for the first time.
+   */
+  authTime?: number;
 }
 
 export async function requireSession(): Promise<SessionUser> {
@@ -24,20 +30,22 @@ export async function requireSession(): Promise<SessionUser> {
     throw new Error("UNAUTHORIZED");
   }
 
-  const claimEotcUid = (session as any).eotcUid as string | undefined;
+  const claimEotcUid = session.eotcUid as string | undefined;
 
   /**
    * 1. Fast Path: Trust cryptographically signed token claims if populated
    */
   const roleClaim = session.role as string | undefined;
-  let resolvedFamilyId = (session as any).familyId as string | undefined;
+  let resolvedFamilyId = session.familyId as string | undefined;
 
   if (roleClaim) {
     if (!resolvedFamilyId) {
       if (roleClaim === "FATHER") {
         resolvedFamilyId = session.uid;
       } else if (roleClaim === "STUDENT") {
-        resolvedFamilyId = (session as any).fatherId || (session as any).father;
+        resolvedFamilyId =
+          (session.fatherId as string | undefined) ||
+          (session.father as string | undefined);
       } else if (roleClaim === "GOVERNOR") {
         resolvedFamilyId = "";
       }
@@ -49,6 +57,7 @@ export async function requireSession(): Promise<SessionUser> {
         familyId: resolvedFamilyId,
         role: roleClaim,
         eotcUid: claimEotcUid,
+        authTime: session.auth_time,
       };
     }
   }
@@ -127,5 +136,6 @@ export async function requireSession(): Promise<SessionUser> {
     familyId,
     role,
     eotcUid: docEotcUid,
+    authTime: session.auth_time,
   };
 }

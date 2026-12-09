@@ -1,8 +1,8 @@
 //src/app/sw-register.tsx
 "use client";
 
-import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -21,18 +21,46 @@ function isUnauthenticatedRoute(pathname: string): boolean {
   );
 }
 
+type FlowKind = "install" | "update";
+type FlowStage = "idle" | "working" | "success";
+
+// A few celebratory sparks around the success check-mark.
+const SPARKS = [
+  { top: "-8%", left: "50%", color: "#f59e0b", delay: "0ms" },
+  { top: "12%", left: "96%", color: "#10b981", delay: "120ms" },
+  { top: "48%", left: "104%", color: "#ef4444", delay: "240ms" },
+  { top: "88%", left: "92%", color: "#f59e0b", delay: "80ms" },
+  { top: "104%", left: "50%", color: "#10b981", delay: "200ms" },
+  { top: "88%", left: "4%", color: "#c0392b", delay: "300ms" },
+  { top: "48%", left: "-8%", color: "#f59e0b", delay: "160ms" },
+  { top: "12%", left: "0%", color: "#10b981", delay: "260ms" },
+];
+
 export function SWRegister() {
   const pathname = usePathname();
   const [updateReady, setUpdateReady] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
   const [updateDismissed, setUpdateDismissed] = useState(false);
+
+  // ── Progress / celebration overlay ──────────────────────────────
+  const [flowKind, setFlowKind] = useState<FlowKind | null>(null);
+  const [flowStage, setFlowStage] = useState<FlowStage>("idle");
+  const [progress, setProgress] = useState(0);
+  const [successText, setSuccessText] = useState("");
+
+  const flowKindRef = useRef<FlowKind | null>(null);
+  const finishedRef = useRef(false);
+  const finishRef = useRef<(kind: FlowKind) => void>(() => {});
 
   const isLoggedInRoute = !isUnauthenticatedRoute(pathname);
 
   // ── Service worker registration & update detection ──────────────
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
+
+    let interval: ReturnType<typeof setInterval> | undefined;
 
     navigator.serviceWorker.register("/sw.js").then((registration) => {
       const checkWaiting = () => {
@@ -44,23 +72,45 @@ export function SWRegister() {
         const newWorker = registration.installing;
         if (!newWorker) return;
         newWorker.addEventListener("statechange", () => {
-          if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+          if (
+            newWorker.state === "installed" &&
+            navigator.serviceWorker.controller
+          ) {
             setUpdateReady(true);
             setUpdateDismissed(false);
           }
         });
       });
 
-      const interval = setInterval(() => registration.update(), 60 * 60 * 1000);
-      return () => clearInterval(interval);
+      interval = setInterval(() => registration.update(), 60 * 60 * 1000);
     });
 
     let refreshing = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
+    const onControllerChange = () => {
       if (refreshing) return;
       refreshing = true;
-      window.location.reload();
-    });
+
+      if (flowKindRef.current === "update") {
+        // An update is mid-flight: show the celebration first, then reload.
+        finishRef.current("update");
+      } else {
+        // Unrelated controller change (e.g. first install) — keep legacy
+        // behaviour and simply reload so the new worker takes control.
+        window.location.reload();
+      }
+    };
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      onControllerChange
+    );
+
+    return () => {
+      if (interval) clearInterval(interval);
+      navigator.serviceWorker.removeEventListener(
+        "controllerchange",
+        onControllerChange
+      );
+    };
   }, []);
 
   // ── Capture install prompt ───────────────────────────────────────
@@ -73,23 +123,144 @@ export function SWRegister() {
     return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
-  const applyUpdate = () => {
-    navigator.serviceWorker.getRegistration().then((reg) => {
-      reg?.waiting?.postMessage({ type: "SKIP_WAITING" });
-      setUpdateReady(false);
-    });
+  // ── Celebrate when the app actually finishes installing ─────────
+  useEffect(() => {
+    const onInstalled = () => {
+      if (flowKindRef.current === "install" && !finishedRef.current) {
+        finishRef.current("install");
+      }
+    };
+    window.addEventListener("appinstalled", onInstalled);
+    return () => window.removeEventListener("appinstalled", onInstalled);
+  }, []);
+
+  // ── Smooth phased progress ───────────────────────────────────────
+  // Browsers do not expose byte-level service-worker / install progress, so we
+  // ease a believable bar toward 90% and snap to 100% on completion.
+  useEffect(() => {
+    if (flowStage !== "working") return;
+    const id = window.setInterval(() => {
+      setProgress((p) => {
+        if (p >= 90) return p;
+        const bump = p < 35 ? 7 : p < 65 ? 4 : 1.5;
+        return Math.min(90, p + bump);
+      });
+    }, 260);
+    return () => window.clearInterval(id);
+  }, [flowStage]);
+
+  const finishFlow = useCallback((kind: FlowKind) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    setProgress(100);
+    setFlowStage("success");
+
+    if (kind === "update") {
+      setSuccessText("አዲሱ ስሪት በተሳካ ሁኔታ ተጭኗል።");
+      // Let the celebration breathe, then reload into the new version.
+      window.setTimeout(() => window.location.reload(), 1700);
+    } else {
+      setSuccessText("መተግበሪያው በተሳካ ሁኔታ ተጭኗል።");
+      window.setTimeout(() => {
+        flowKindRef.current = null;
+        setFlowKind(null);
+        setFlowStage("idle");
+        setProgress(0);
+      }, 2600);
+    }
+  }, []);
+
+  useEffect(() => {
+    finishRef.current = finishFlow;
+  }, [finishFlow]);
+
+  const resetFlow = () => {
+    flowKindRef.current = null;
+    finishedRef.current = false;
+    setFlowKind(null);
+    setFlowStage("idle");
+    setProgress(0);
+  };
+
+  const applyUpdate = async () => {
+    if (flowKindRef.current) return;
+    flowKindRef.current = "update";
+    finishedRef.current = false;
+    setFlowKind("update");
+    setFlowStage("working");
+    setProgress(0);
+    setUpdateReady(false);
+
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        // Safety net in case `controllerchange` never fires on this browser.
+        window.setTimeout(() => {
+          if (!finishedRef.current) finishRef.current("update");
+        }, 8000);
+      } else {
+        // Nothing waiting — treat it as an already-applied refresh.
+        window.setTimeout(() => {
+          if (!finishedRef.current) finishRef.current("update");
+        }, 900);
+      }
+    } catch {
+      resetFlow();
+    }
   };
 
   const handleInstall = async () => {
     if (!installPrompt) return;
-    await installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    if (outcome === "accepted") setInstallPrompt(null);
+    flowKindRef.current = "install";
+    finishedRef.current = false;
+    setFlowKind("install");
+    setFlowStage("working");
+    setProgress(0);
     setInstallDismissed(true);
+
+    try {
+      await installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      setInstallPrompt(null);
+
+      if (outcome === "accepted") {
+        // The browser installs in the background; let the bar advance a beat,
+        // then celebrate (also confirmed by the `appinstalled` event).
+        window.setTimeout(() => {
+          if (!finishedRef.current) finishRef.current("install");
+        }, 1100);
+      } else {
+        // Native dialog dismissed — quietly return to the app.
+        resetFlow();
+      }
+    } catch {
+      resetFlow();
+    }
   };
 
   const showUpdate = updateReady && !updateDismissed && isLoggedInRoute;
-  const showInstall = !!installPrompt && !installDismissed && !showUpdate && isLoggedInRoute;
+  const showInstall =
+    !!installPrompt && !installDismissed && !showUpdate && isLoggedInRoute;
+  const showOverlay = flowStage !== "idle" && flowKind !== null;
+  const isSuccess = flowStage === "success";
+  const percent = Math.round(progress);
+  const isInstall = flowKind === "install";
+
+  const workingTitle = isInstall
+    ? "መተግበሪያውን በመጫን ላይ…"
+    : "ዝማኔውን በማዘመን ላይ…";
+  const workingSubtitle = isInstall
+    ? "አጸደ ንሰሐ ወደ መነሻ ማያዎ እየተጨመረ ነው።"
+    : "አዲሱ ስሪት እየተጫነ ነው። እባክዎ ጥቂት ይጠብቁ።";
+  const stepLabel =
+    percent < 30
+      ? "በማዘጋጀት"
+      : percent < 80
+        ? isInstall
+          ? "በመጫን"
+          : "በማዘመን"
+        : "በማጠናቀቅ";
 
   return (
     <>
@@ -286,6 +457,153 @@ export function SWRegister() {
                   በኋላ
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── PROGRESS / CELEBRATION OVERLAY ──────────────────────────
+          Centered, app-themed modal shown while installing or updating.
+          Browsers don't expose real byte progress, so the bar stages up
+          smoothly and snaps to 100% on success.
+      ── */}
+      {showOverlay && (
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/45 px-5 backdrop-blur-sm animate-in fade-in duration-200">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-live="polite"
+            className="relative w-full max-w-sm overflow-hidden rounded-[28px] border border-amber-200/70 bg-[#fdfaf1] shadow-2xl shadow-slate-950/30 animate-in zoom-in-95 slide-in-from-bottom-2 duration-300"
+          >
+            {/* Top accent */}
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-400 via-[#c0392b] to-amber-500" />
+            {/* Soft halo */}
+            <div className="pointer-events-none absolute -top-20 left-1/2 h-44 w-44 -translate-x-1/2 rounded-full bg-amber-300/25 blur-3xl" />
+
+            <div className="relative px-6 pb-7 pt-8">
+              {!isSuccess ? (
+                <>
+                  {/* Pulsing app icon */}
+                  <div className="relative mx-auto mb-5 h-16 w-16">
+                    <span className="absolute inset-0 animate-ping rounded-2xl bg-amber-400/40" />
+                    <div className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
+                      <img
+                        src="/assets/app-icon.jpeg"
+                        alt="አጸደ ንሰሐ"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </div>
+
+                  <h2 className="text-center text-base font-black text-slate-900">
+                    {workingTitle}
+                  </h2>
+                  <p className="mt-1.5 text-center text-[11px] leading-relaxed text-slate-500">
+                    {workingSubtitle}
+                  </p>
+
+                  {/* Progress bar */}
+                  <div className="mt-6">
+                    <div className="mb-1.5 flex items-center justify-between text-[10px] font-bold">
+                      <span className="uppercase tracking-widest text-amber-700">
+                        {percent}%
+                      </span>
+                      <span className="text-slate-400">{stepLabel}</span>
+                    </div>
+                    <div className="relative h-2.5 overflow-hidden rounded-full bg-slate-200/80">
+                      <div
+                        className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-amber-400 via-[#c0392b] to-amber-500 transition-all duration-300 ease-out"
+                        style={{ width: `${percent}%` }}
+                      >
+                        <span className="absolute inset-0 animate-pulse bg-white/30" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Phase dots */}
+                  <div className="mt-5 flex items-center justify-center gap-1.5">
+                    {[0, 1, 2].map((i) => {
+                      const active =
+                        i === 0
+                          ? percent < 30
+                          : i === 1
+                            ? percent >= 30 && percent < 85
+                            : percent >= 85;
+                      return (
+                        <span
+                          key={i}
+                          className={
+                            "h-1.5 rounded-full transition-all duration-300 " +
+                            (active
+                              ? "w-7 bg-gradient-to-r from-amber-400 to-[#c0392b]"
+                              : "w-1.5 bg-slate-300")
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+
+                  <p className="mt-5 text-center text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                    {isInstall ? "በመጫን ላይ" : "በማዘመን ላይ"}
+                  </p>
+                </>
+              ) : (
+                <>
+                  {/* Celebration check + sparks */}
+                  <div className="relative mx-auto mb-5 h-20 w-20">
+                    {SPARKS.map((spark, i) => (
+                      <span
+                        key={i}
+                        className="absolute h-2 w-2 animate-ping rounded-full"
+                        style={{
+                          top: spark.top,
+                          left: spark.left,
+                          backgroundColor: spark.color,
+                          animationDelay: spark.delay,
+                          animationDuration: "1.4s",
+                        }}
+                      />
+                    ))}
+                    <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 shadow-lg shadow-emerald-500/30 animate-in zoom-in duration-500">
+                      <svg
+                        width="38"
+                        height="38"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        className="text-white"
+                      >
+                        <path
+                          d="M5 12.5l4.2 4.2L19 7"
+                          stroke="currentColor"
+                          strokeWidth="2.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </div>
+                  </div>
+
+                  <p className="text-center text-[10px] font-black uppercase tracking-[0.25em] text-emerald-600">
+                    ተሳክቷል
+                  </p>
+                  <h2 className="mt-1 text-center text-lg font-black text-slate-900">
+                    በተሳካ ሁኔታ ተጠናቋል!
+                  </h2>
+                  <p className="mt-2 text-center text-xs leading-relaxed text-slate-500">
+                    {successText}
+                  </p>
+
+                  {!isInstall && (
+                    <p className="mt-3 text-center text-[10px] text-slate-400">
+                      አዲሱ ስሪት እንዲጫን ገጹ በራስ-ሰር ይታደሳል…
+                    </p>
+                  )}
+
+                  <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-emerald-100">
+                    <div className="h-full w-full bg-gradient-to-r from-emerald-400 to-emerald-600" />
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

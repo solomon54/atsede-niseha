@@ -1,11 +1,12 @@
 // src/app/api/auth/devices/route.ts
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 
 import {
   ensureCurrentDevice,
   getCurrentDeviceId,
   listDevices,
 } from "@/core/auth/device.service";
+import { maybeSendNewDeviceAlert } from "@/core/auth/device-alert.service";
 import { requireSession } from "@/core/auth/requireSession";
 
 /**
@@ -20,9 +21,26 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
     // Only web clients (cookie jar) can be tracked per-device.
     const isWeb = Boolean(req.cookies.get("atsede_session")?.value);
-    const currentId = isWeb
-      ? await ensureCurrentDevice(session.uid)
-      : (await getCurrentDeviceId()) || "";
+    let currentId = (await getCurrentDeviceId()) || "";
+
+    if (isWeb) {
+      const device = await ensureCurrentDevice(session.uid).catch(() => null);
+      if (device) {
+        currentId = device.sessionId;
+        if (device.isNew) {
+          after(() =>
+            maybeSendNewDeviceAlert({
+              uid: session.uid,
+              authTime: session.authTime,
+              deviceLabel: device.label,
+              browser: device.browser,
+              platform: device.platform,
+              ip: device.ip,
+            })
+          );
+        }
+      }
+    }
 
     const devices = await listDevices(session.uid, currentId);
 

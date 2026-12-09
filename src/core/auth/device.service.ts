@@ -101,12 +101,24 @@ function cookieOptions() {
   };
 }
 
+export interface DeviceRegistration {
+  sessionId: string;
+  /** True when this request created a brand-new device record. */
+  isNew: boolean;
+  label: string;
+  browser: string;
+  platform: string;
+  ip: string;
+}
+
 /**
- * Returns the device id for the current request, registering this browser if
- * it has no device cookie yet. MUST run in a Route Handler / Server Action
+ * Returns the device for the current request, registering this browser if it
+ * has no device cookie yet. MUST run in a Route Handler / Server Action
  * context because it sets a cookie.
  */
-export async function ensureCurrentDevice(uid: string): Promise<string> {
+export async function ensureCurrentDevice(
+  uid: string
+): Promise<DeviceRegistration> {
   const cookieStore = await cookies();
   const existing = cookieStore.get(DEVICE_COOKIE)?.value;
 
@@ -121,7 +133,14 @@ export async function ensureCurrentDevice(uid: string): Promise<string> {
           .set({ lastSeenAt: Date.now() }, { merge: true })
           .catch(() => {});
       }
-      return existing;
+      return {
+        sessionId: existing,
+        isNew: false,
+        label: data.label,
+        browser: data.browser,
+        platform: data.platform,
+        ip: data.ip,
+      };
     }
   }
 
@@ -144,7 +163,14 @@ export async function ensureCurrentDevice(uid: string): Promise<string> {
 
   await adminDb.collection(COLLECTION).doc(sessionId).set(record);
   cookieStore.set(DEVICE_COOKIE, sessionId, cookieOptions());
-  return sessionId;
+  return {
+    sessionId,
+    isNew: true,
+    label: meta.label,
+    browser: meta.browser,
+    platform: meta.platform,
+    ip: meta.ip,
+  };
 }
 
 export async function getCurrentDeviceId(): Promise<string | undefined> {

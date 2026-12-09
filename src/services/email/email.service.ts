@@ -149,10 +149,11 @@ export interface SendEmailResult {
 
 interface RegistrationEmailContent {
   toEmail: string;
-  childName: string;
+  toName: string;
   subject: string;
   html: string;
   text: string;
+  logLabel: string;
 }
 
 async function sendViaBrevo(
@@ -172,7 +173,7 @@ async function sendViaBrevo(
           name: BREVO_SENDER_NAME,
           email: BREVO_SENDER_EMAIL,
         },
-        to: [{ email: content.toEmail, name: content.childName }],
+        to: [{ email: content.toEmail, name: content.toName }],
         subject: content.subject,
         htmlContent: content.html,
         textContent: content.text,
@@ -318,12 +319,29 @@ export async function sendChildRegistrationEmail(
 
   const content: RegistrationEmailContent = {
     toEmail,
-    childName,
+    toName: childName,
     subject,
     html,
     text,
+    logLabel: "Registration",
   };
 
+  const result = await dispatchEmail(content);
+  if (!result.success) {
+    // Preserve the manual-delivery fallback diagnostics from the original
+    // implementation (used when no email provider can deliver).
+    console.warn(`[Email Service] Token: ${token} | Site: ${APP_URL}`);
+  }
+  return result;
+}
+
+/**
+ * Shared provider chain: Brevo v3 first (only for real `xkeysib-` keys), then
+ * Resend. Returns a structured result so callers can react to real failures.
+ */
+async function dispatchEmail(
+  content: RegistrationEmailContent
+): Promise<SendEmailResult> {
   const failures: string[] = [];
 
   if (hasBrevoApiKey && BREVO_API_KEY) {
@@ -347,11 +365,93 @@ export async function sendChildRegistrationEmail(
   if (!hasBrevoApiKey && !RESEND_API_KEY) {
     console.warn("[Email Service] No usable email provider configured.");
   }
-  console.warn(`[Email Service] Registration email was not sent to ${toEmail}.`);
-  console.warn(`[Email Service] Token: ${token} | Site: ${APP_URL}`);
+  console.warn(
+    `[Email Service] ${content.logLabel} email was not sent to ${content.toEmail}.`
+  );
 
   return {
     success: false,
     error: failures.join(", ") || "No usable email provider configured",
   };
+}
+
+/**
+ * Security alert sent to the account owner when a new device signs in.
+ *
+ * This is deliberately independent of delivery success: it never blocks or
+ * fails sign-in. If email is not configured yet, it silently no-ops.
+ */
+export async function sendNewDeviceEmail(params: {
+  toEmail: string;
+  recipientName?: string;
+  deviceLabel: string;
+  browser: string;
+  platform: string;
+  ip?: string;
+  when?: number;
+}): Promise<SendEmailResult> {
+  const when = new Date(params.when ?? Date.now());
+  const whenText = when.toLocaleString("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Africa/Addis_Ababa",
+  });
+  const where = params.ip ? ` · IP ${params.ip}` : "";
+  const subject = "አጸደ ንሰሐ — አዲስ መሣሪያ ገብቷል (New device sign-in)";
+
+  const html = `
+    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; background-color: #fdfcf6; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0;">
+      <h2 style="color: #0f172a; text-align: center; font-size: 22px; margin: 0;">አጸደ ንሰሐ</h2>
+      <p style="text-align: center; color: #b45309; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; margin-top: 4px;">Security Alert</p>
+
+      <hr style="border-color: #fef3c7; margin: 18px 0;" />
+
+      <p style="color: #334155; font-size: 16px;">
+        ${params.recipientName ? `የተከበሩ ${params.recipientName}፣` : "ሰላም፣"}
+      </p>
+      <p style="color: #334155; font-size: 15px; line-height: 1.6;">
+        አዲስ መሣሪያ በመለያዎ ገብቷል። ይህ እርስዎ ካልሆኑ፣ ወዲያውኑ የይለፍ ቃልዎን ይቀይሩ
+        እና በቅንብሮች → መሣሪያዎች ላይ ገብተው ያንን መሣሪያ ያስወጡ።
+      </p>
+
+      <div style="background-color: #0f172a; padding: 18px 20px; border-radius: 12px; margin: 24px 0; color: #e2e8f0;">
+        <p style="margin: 0 0 6px; font-size: 12px; letter-spacing: 1px; color: #94a3b8;">መሣሪያ (DEVICE)</p>
+        <p style="margin: 0; font-size: 18px; font-weight: bold; color: #fbbf24;">${params.deviceLabel}</p>
+        <p style="margin: 8px 0 0; font-size: 12px; color: #cbd5e1;">${whenText}${where}</p>
+      </div>
+
+      <p style="color: #64748b; font-size: 13px; text-align: center;">
+        <a href="${APP_URL}/settings" style="color: #b45309; font-weight: bold; text-decoration: none;">
+          መሣሪያዎችን ይመልከቱ / Review devices
+        </a>
+      </p>
+
+      <p style="color: #94a3b8; font-size: 12px; text-align: center; margin-top: 28px;">
+        This is an automated security notice. Please do not reply.
+      </p>
+    </div>
+  `;
+
+  const text = [
+    "አጸደ ንሰሐ — አዲስ መሣሪያ ገብቷል (New device sign-in)",
+    "",
+    params.recipientName ? `የተከበሩ ${params.recipientName}፣` : "ሰላም፣",
+    "አዲስ መሣሪያ በመለያዎ ገብቷል። ይህ እርስዎ ካልሆኑ፣ የይለፍ ቃልዎን ይቀይሩ እና",
+    "በቅንብሮች → መሣሪያዎች ላይ ገብተው መሣሪያውን ያስወጡ።",
+    "",
+    `መሣሪያ: ${params.deviceLabel}`,
+    `ጊዜ: ${whenText}${where}`,
+    `አድራሻ: ${APP_URL}/settings`,
+    "",
+    "This is an automated security notice. Please do not reply.",
+  ].join("\n");
+
+  return dispatchEmail({
+    toEmail: params.toEmail,
+    toName: params.recipientName || "Atsede Niseha",
+    subject,
+    html,
+    text,
+    logLabel: "New-device",
+  });
 }
