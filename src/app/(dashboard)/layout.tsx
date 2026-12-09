@@ -1,4 +1,5 @@
 import { getSession } from "@/core/auth/session.service";
+import { SessionGuard } from "@/features/auth/components/SessionGuard";
 
 import { SyncRegistryBridge } from "../sync-registry-bridge";
 
@@ -18,6 +19,7 @@ export default async function DashboardLayout({
   return (
     <>
       <SyncRegistryBridge userId={session?.uid} />
+      <SessionGuard />
       {children}
     </>
   );

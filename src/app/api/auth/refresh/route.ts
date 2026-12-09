@@ -1,6 +1,7 @@
 // src/app/api/auth/refresh/route.ts
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
+import { ensureCurrentDevice } from "@/core/auth/device.service";
 import { requireSession } from "@/core/auth/requireSession";
 import { createSessionFromUid } from "@/core/auth/session.service";
 
@@ -12,9 +13,17 @@ import { createSessionFromUid } from "@/core/auth/session.service";
  * Kept as a separate handler (rather than a cross-route re-export) so both
  * transports resolve through the same auth guard.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await requireSession();
+
+    // Register/refresh this browser so the account's device list is accurate,
+    // including sessions that existed before device tracking was added. Only
+    // web clients (which carry a cookie jar) are tracked; native clients send a
+    // Bearer token and cannot persist a device cookie.
+    if (req.cookies.get("atsede_session")?.value) {
+      await ensureCurrentDevice(session.uid).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,

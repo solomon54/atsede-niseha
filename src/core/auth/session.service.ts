@@ -4,6 +4,13 @@ import { cookies, headers } from "next/headers";
 
 import { adminAuth } from "@/services/firebase/admin";
 
+import {
+  clearStaleDeviceCookie,
+  DEVICE_COOKIE,
+  isDeviceRevoked,
+  revokeCurrentDevice,
+} from "./device.service";
+
 const SESSION_NAME = "atsede_session";
 
 /**
@@ -29,7 +36,11 @@ export async function createSessionFromUid(uid: string) {
   if (!data.idToken) throw new Error("Failed to exchange custom token");
 
   // 3. Hand off the real ID Token to your existing session logic
-  return createSession(data.idToken);
+  const token = await createSession(data.idToken);
+  // Drop a device cookie that belongs to a revoked/old account so it does not
+  // reject the user immediately after a fresh login.
+  await clearStaleDeviceCookie(uid).catch(() => {});
+  return token;
 }
 
 export async function getSession() {
@@ -52,6 +63,21 @@ export async function getSession() {
       sessionCookie,
       true
     );
+
+    // Per-device revocation: if this browser was explicitly signed out from
+    // another device, reject the session. Bulk sign-out is already enforced by
+    // Firebase's own `checkRevoked` above.
+    const deviceId = cookieStore.get(DEVICE_COOKIE)?.value;
+    if (await isDeviceRevoked(deviceId, decodedToken.uid)) {
+      try {
+        cookieStore.delete(SESSION_NAME);
+      } catch {
+        // Cookie mutation is not allowed in every context; the caller will
+        // treat a null session as signed-out regardless.
+      }
+      return null;
+    }
+
     return decodedToken;
   } catch (error) {
     console.error("Session verification failed:", error);
@@ -70,10 +96,29 @@ export async function createSession(idToken: string) {
     sameSite: "lax",
     path: "/",
   });
+
+  // Device registration happens on the first web request (GET
+  // /api/auth/refresh) where a cookie jar is guaranteed to exist. Native
+  // clients have no cookie jar, so registering here would create a duplicate
+  // device record on every login.
   return sessionCookie;
 }
 
 export async function destroySession() {
   const cookieStore = await cookies();
+
+  // Tombstone the current device so it disappears from the account's device
+  // list and cannot be reused by a lingering session cookie.
+  try {
+    await revokeCurrentDevice();
+  } catch {
+    // best-effort
+  }
+
   cookieStore.delete(SESSION_NAME);
+  try {
+    cookieStore.delete(DEVICE_COOKIE);
+  } catch {
+    // ignore
+  }
 }

@@ -4,15 +4,17 @@
 import {
   Bell, Check, ChevronRight, Eye, EyeOff,
   Globe, Loader2, Lock, LogOut, ShieldAlert,
-  ToggleLeft, ToggleRight,
+  Smartphone, ToggleLeft, ToggleRight,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { clearWebAccountCache } from "@/features/messaging/services/clientAccount.service";
 import { SanctuaryBackground } from "@/shared/components/ui/sanctuary-background";
 import { SanctuarySurface } from "@/shared/components/ui/sanctuary-surface";
 import { cn } from "@/shared/utils/utils";
+
+import DevicesSection from "./DevicesSection";
 
 interface Props {
   role: string;
@@ -305,6 +307,12 @@ export default function SettingsClient({ role, uid, email }: Props) {
               </button>
             </form>
           )}
+        </SettingsSection>
+
+        {/* ── DEVICES / SESSIONS ── */}
+        <SettingsSection title="መሣሪያዎች" sub="Devices & sessions"
+          icon={<Smartphone className="w-4 h-4" />}>
+          <DevicesSection />
         </SettingsSection>
 
         {/* ── ABOUT ── */}
