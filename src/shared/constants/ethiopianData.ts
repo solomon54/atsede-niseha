@@ -103,7 +103,7 @@ export const ETHIOPIAN_GEOGRAPHY: Record<string, string[]> = {
 export const ETHIOPIAN_LANGUAGES: string[] = [
   // Priority Group (10 Most Widely Used/Significant)
   "ግዕዝ",
-  " አማርኛ (Amharic)",
+  "አማርኛ (Amharic)",
   "Afaan Oromoo (አፋን ኦሮሞ)",
   "ትግርኛ (Tigrinya)",
   "Somali (ሶማሊኛ)",

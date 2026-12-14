@@ -91,7 +91,7 @@ export function SanctuaryNavigation() {
         {/* Brand / Logo */}
         <Link href="/" className="flex items-center gap-3 shrink-0 group">
           <div className="w-9 h-9 rounded-xl bg-[#9b2d30]/10 border border-[#9b2d30]/20 flex items-center justify-center text-[#9b2d30] font-black font-ethiopic text-sm shadow-inner group-hover:bg-[#9b2d30]/15 transition-colors">
-            ዐ
+            አ
           </div>
           <div className="flex flex-col">
             <span className="text-sm font-black text-[#9b2d30] tracking-[0.15em] font-ethiopic leading-tight group-hover:text-[#7a2326] transition-colors">
