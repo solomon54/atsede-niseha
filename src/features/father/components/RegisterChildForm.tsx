@@ -50,12 +50,35 @@ const MAX_ORIGINAL_PHOTO_BYTES = 25 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // Vercel serverless body limit is ~4.5 MB
 const MAX_PHOTO_DIMENSION = 1600;
 const JPEG_QUALITY = 0.84;
+const DECODE_TIMEOUT_MS = 10_000; // fail loudly after 10 s rather than hanging
 
 /**
- * Downscale/compress an image in the browser before preview + upload.
- * This avoids Vercel's 4.5 MB request limit and prevents huge camera photos
- * (e.g. 50 MP phone images) from failing or stalling on low-memory devices.
- * Falls back to the original file if decoding/compression is unavailable.
+ * Read a File to a data URL using FileReader.
+ * This is the most compatible path on Android: it reads raw bytes and never
+ * touches content:// URIs or MIME sniffing — both of which are broken on
+ * Android 15's new Photo Picker.
+ */
+function readFileAsDataURL(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error("read-failed"));
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Decode an image file into a drawable source.
+ *
+ * Strategy (most-to-least compatible):
+ * 1. FileReader → data URL → <img>  — works on all Android versions including
+ *    15 where the Photo Picker returns files with empty MIME type and
+ *    createImageBitmap / URL.createObjectURL are unreliable.
+ * 2. createImageBitmap (EXIF-aware)  — tried second for EXIF orientation;
+ *    silently skipped when it hangs or returns a zero-dimension result.
+ * 3. URL.createObjectURL → <img>     — final fallback for desktop browsers.
+ *
+ * A hard timeout prevents silent hangs (Android 15 regression).
  */
 interface DecodedImage {
   source: CanvasImageSource;
@@ -64,58 +87,85 @@ interface DecodedImage {
   dispose: () => void;
 }
 
-/** Decode an image file, preferring createImageBitmap for correct EXIF orientation. */
 async function decodeImage(file: File): Promise<DecodedImage> {
-  if (typeof createImageBitmap === "function") {
-    const optionSets: Array<ImageBitmapOptions | undefined> = [
-      { imageOrientation: "from-image" } as ImageBitmapOptions,
-      undefined,
-    ];
-    for (const options of optionSets) {
-      try {
-        const bitmap = options
-          ? await createImageBitmap(file, options)
-          : await createImageBitmap(file);
-        return {
-          source: bitmap,
-          width: bitmap.width,
-          height: bitmap.height,
-          dispose: () => {
-            try {
-              bitmap.close();
-            } catch {
-              /* ignore */
-            }
-          },
-        };
-      } catch {
-        /* try the next strategy, then the <img> decoder */
-      }
+  // ── Strategy 1: FileReader → data URL → <img> (most compatible) ─────────
+  const decodeViaDataURL = async (): Promise<DecodedImage> => {
+    const dataUrl = await readFileAsDataURL(file);
+    return new Promise<DecodedImage>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () =>
+        resolve({
+          source: img,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+          dispose: () => {},
+        });
+      img.onerror = () => reject(new Error("decode-failed"));
+      img.src = dataUrl;
+    });
+  };
+
+  // ── Strategy 2: createImageBitmap (EXIF-aware, desktop/modern Android) ───
+  const decodeViaBitmap = async (): Promise<DecodedImage> => {
+    if (typeof createImageBitmap !== "function") throw new Error("unavailable");
+    const bitmap = await createImageBitmap(file, {
+      imageOrientation: "from-image",
+    } as ImageBitmapOptions);
+    if (!bitmap.width || !bitmap.height) {
+      bitmap.close();
+      throw new Error("zero-dimension");
     }
+    return {
+      source: bitmap,
+      width: bitmap.width,
+      height: bitmap.height,
+      dispose: () => {
+        try { bitmap.close(); } catch {}
+      },
+    };
+  };
+
+  // ── Strategy 3: URL.createObjectURL → <img> (desktop fallback) ───────────
+  const decodeViaObjectURL = async (): Promise<DecodedImage> =>
+    new Promise<DecodedImage>((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve({
+          source: img,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+          dispose: () => {},
+        });
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("decode-failed"));
+      };
+      img.src = url;
+    });
+
+  // Wrap any strategy in a hard timeout so Android 15 hangs surface an error.
+  function withTimeout(p: Promise<DecodedImage>): Promise<DecodedImage> {
+    return Promise.race([
+      p,
+      new Promise<DecodedImage>((_, reject) =>
+        setTimeout(() => reject(new Error("decode-timeout")), DECODE_TIMEOUT_MS)
+      ),
+    ]);
   }
 
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const el = new Image();
-    el.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(el);
-    };
-    el.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("decode-failed"));
-    };
-    el.src = url;
-  });
-
-  return {
-    source: img,
-    width: img.naturalWidth,
-    height: img.naturalHeight,
-    dispose: () => {
-      /* nothing to release */
-    },
-  };
+  // Try each strategy in order; return the first that succeeds.
+  const strategies = [decodeViaDataURL, decodeViaBitmap, decodeViaObjectURL];
+  for (const strategy of strategies) {
+    try {
+      return await withTimeout(strategy());
+    } catch {
+      // try next
+    }
+  }
+  throw new Error("decode-failed");
 }
 
 /**
@@ -130,6 +180,8 @@ async function downscalePhoto(file: File): Promise<File> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return file;
   }
+  // Android 15 Photo Picker returns files with empty MIME type — treat them
+  // as images and attempt compression rather than skipping.
   if (file.type === "image/gif") return file; // preserve animation
 
   const decoded = await decodeImage(file);
@@ -460,12 +512,17 @@ export default function RegisterChildForm({
     let fileForUpload: File;
     try {
       fileForUpload = await downscalePhoto(selectedFile);
-    } catch {
-      // If the browser cannot decode the file, previewing it would silently
-      // render blank — tell the user explicitly instead.
-      setPhotoError(
-        "ይህን ምስል ማንበብ አልተቻለም። እባክዎ በJPG ወይም PNG ቅርጸት ይምረጡ። (Could not read this image — choose a JPG or PNG)"
-      );
+    } catch (err: any) {
+      const msg = err?.message || "";
+      if (msg === "decode-timeout") {
+        setPhotoError(
+          "ምስሉ ሊነበብ አልቻለም (ስልኩ ምስሉን ለመክፈት ፈቃድ ሊኖረው ይችላል)። ምስሉን ፎቶ አባዥ ወይም ካሜራ ቀጥታ ሞክሩ።"
+        );
+      } else {
+        setPhotoError(
+          "ይህን ምስል ማንበብ አልተቻለም። እባክዎ በJPG ወይም PNG ቅርጸት ይምረጡ። (Could not read this image — choose a JPG or PNG)"
+        );
+      }
       return;
     }
 
