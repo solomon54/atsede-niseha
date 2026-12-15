@@ -8,6 +8,7 @@ import {
   Church,
   Clock,
   LayoutDashboard,
+  Link as LinkIcon,
   Loader2,
   MessageSquare,
   ScrollText,
@@ -36,6 +37,7 @@ const TABS = [
   { id: "overview", label: "አጠቃላይ", icon: LayoutDashboard },
   { id: "directory", label: "የልጆች ዝርዝር", icon: Users },
   { id: "register", label: "አዲስ ልጅ መመዝገቢያ", icon: UserPlus },
+  { id: "links", label: "የምዝገባ ሊንኮች", icon: LinkIcon },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -179,7 +181,10 @@ export default function FatherDashboardClient({
                 {/* REGISTER */}
                 {activeTab === "register" && (
                   <div className="max-w-2xl mx-auto space-y-4">
-                    <InviteLinkButton />
+                    <InviteLinkButton
+                      mode="compact"
+                      onOpenLinks={() => setActiveTab("links")}
+                    />
                     <RegisterChildForm
                       fatherId={fatherId}
                       fatherEotcId={fatherEotcId}
@@ -189,6 +194,28 @@ export default function FatherDashboardClient({
                         setActiveTab("directory");
                       }}
                     />
+                  </div>
+                )}
+
+                {/* LINKS */}
+                {activeTab === "links" && (
+                  <div className="max-w-2xl mx-auto space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-sm font-black text-slate-900">የምዝገባ ሊንኮች</h2>
+                        <p className="text-[10px] text-slate-500 mt-0.5">
+                          የተፈጠሩ ሊንኮችን ይመልከቱ፣ ይቅዱ ወይም ይሰርዙ።
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("register")}
+                        className="text-[10px] font-black text-[#9b2d30] hover:underline shrink-0"
+                      >
+                        ← ወደ ምዝገባ
+                      </button>
+                    </div>
+                    <InviteLinkButton mode="manage" />
                   </div>
                 )}
               </div>

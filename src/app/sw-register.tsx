@@ -137,38 +137,72 @@ export function SWRegister() {
 
   // ── Smooth phased progress ───────────────────────────────────────
   // Browsers do not expose byte-level service-worker / install progress, so we
-  // ease a believable bar toward 90% and snap to 100% on completion.
+  // simulate a believable staged bar. It advances to ~92% and waits for real
+  // completion; finishFlow then ramps to 100% before celebrating.
+  const startedAtRef = useRef<number>(0);
+  const pendingFinishRef = useRef<FlowKind | null>(null);
+
   useEffect(() => {
     if (flowStage !== "working") return;
     const id = window.setInterval(() => {
       setProgress((p) => {
-        if (p >= 90) return p;
-        const bump = p < 35 ? 7 : p < 65 ? 4 : 1.5;
-        return Math.min(90, p + bump);
+        if (p >= 92) return p;
+        // staged: quick start, slower middle, crawl near end
+        const bump =
+          p < 18 ? 6 + Math.random() * 4 :
+          p < 42 ? 3 + Math.random() * 3 :
+          p < 68 ? 2 + Math.random() * 2 :
+          p < 84 ? 0.8 + Math.random() * 1.2 :
+          0.3 + Math.random() * 0.6;
+        return Math.min(92, +(p + bump).toFixed(1));
       });
-    }, 260);
+    }, 320);
     return () => window.clearInterval(id);
   }, [flowStage]);
 
   const finishFlow = useCallback((kind: FlowKind) => {
     if (finishedRef.current) return;
-    finishedRef.current = true;
-    setProgress(100);
-    setFlowStage("success");
 
-    if (kind === "update") {
-      setSuccessText("አዲሱ ስሪት በተሳካ ሁኔታ ተጭኗል።");
-      // Let the celebration breathe, then reload into the new version.
-      window.setTimeout(() => window.location.reload(), 1700);
-    } else {
-      setSuccessText("መተግበሪያው በተሳካ ሁኔታ ተጭኗል።");
+    const minMs = kind === "update" ? 2600 : 2400;
+    const elapsed = Date.now() - startedAtRef.current;
+    const remaining = Math.max(0, minMs - elapsed);
+
+    // Defer so the progress feels real (not an instant jump).
+    if (remaining > 0) {
+      if (pendingFinishRef.current) return; // already scheduled
+      pendingFinishRef.current = kind;
+      // nudge progress forward during the wait so it doesn't look stuck
+      window.setTimeout(() => setProgress((p) => Math.max(p, 72)), Math.min(350, remaining));
+      window.setTimeout(() => setProgress((p) => Math.max(p, 88)), Math.min(900, remaining));
       window.setTimeout(() => {
-        flowKindRef.current = null;
-        setFlowKind(null);
-        setFlowStage("idle");
-        setProgress(0);
-      }, 2600);
+        pendingFinishRef.current = null;
+        finishRef.current(kind);
+      }, remaining);
+      return;
     }
+
+    finishedRef.current = true;
+    // smooth ramp to 100% before celebration
+    setProgress(96);
+    window.setTimeout(() => setProgress(100), 180);
+    window.setTimeout(() => {
+      setFlowStage("success");
+      if (kind === "update") {
+        setSuccessText("አዲሱ ስሪት በተሳካ ሁኔታ ተጭኗል።");
+        // Let the celebration breathe, then reload into the new version.
+        window.setTimeout(() => window.location.reload(), 1800);
+      } else {
+        setSuccessText("መተግበሪያው በተሳካ ሁኔታ ተጭኗል።");
+        window.setTimeout(() => {
+          flowKindRef.current = null;
+          setFlowKind(null);
+          setFlowStage("idle");
+          setProgress(0);
+          finishedRef.current = false;
+          startedAtRef.current = 0;
+        }, 2600);
+      }
+    }, 420);
   }, []);
 
   useEffect(() => {
@@ -178,6 +212,8 @@ export function SWRegister() {
   const resetFlow = () => {
     flowKindRef.current = null;
     finishedRef.current = false;
+    pendingFinishRef.current = null;
+    startedAtRef.current = 0;
     setFlowKind(null);
     setFlowStage("idle");
     setProgress(0);
@@ -187,24 +223,29 @@ export function SWRegister() {
     if (flowKindRef.current) return;
     flowKindRef.current = "update";
     finishedRef.current = false;
+    pendingFinishRef.current = null;
+    startedAtRef.current = Date.now();
     setFlowKind("update");
     setFlowStage("working");
-    setProgress(0);
+    setProgress(6);
     setUpdateReady(false);
 
     try {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg?.waiting) {
-        reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        // Small deliberate delay so the user sees real "updating" progress before SW swap.
+        window.setTimeout(() => {
+          reg.waiting?.postMessage({ type: "SKIP_WAITING" });
+        }, 900);
         // Safety net in case `controllerchange` never fires on this browser.
         window.setTimeout(() => {
           if (!finishedRef.current) finishRef.current("update");
-        }, 8000);
+        }, 9000);
       } else {
-        // Nothing waiting — treat it as an already-applied refresh.
+        // Nothing waiting — still show a brief realistic progress before completing.
         window.setTimeout(() => {
           if (!finishedRef.current) finishRef.current("update");
-        }, 900);
+        }, 3200);
       }
     } catch {
       resetFlow();
@@ -215,9 +256,11 @@ export function SWRegister() {
     if (!installPrompt) return;
     flowKindRef.current = "install";
     finishedRef.current = false;
+    pendingFinishRef.current = null;
+    startedAtRef.current = Date.now();
     setFlowKind("install");
     setFlowStage("working");
-    setProgress(0);
+    setProgress(8);
     setInstallDismissed(true);
 
     try {
@@ -226,11 +269,11 @@ export function SWRegister() {
       setInstallPrompt(null);
 
       if (outcome === "accepted") {
-        // The browser installs in the background; let the bar advance a beat,
-        // then celebrate (also confirmed by the `appinstalled` event).
+        // Let the staged progress run; finish after a believable minimum duration.
+        // (also confirmed by the `appinstalled` event, which will defer if too early)
         window.setTimeout(() => {
           if (!finishedRef.current) finishRef.current("install");
-        }, 1100);
+        }, 2600);
       } else {
         // Native dialog dismissed — quietly return to the app.
         resetFlow();
