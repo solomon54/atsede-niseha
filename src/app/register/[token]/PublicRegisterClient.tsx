@@ -84,7 +84,7 @@ export default function PublicRegisterClient({ token }: { token: string }) {
   // ── Load & validate the invite token ──────────────────────────────────
   useEffect(() => {
     if (!token) { setPageState("not_found"); return; }
-    fetch(`/api/father/invite-link/${encodeURIComponent(token)}`)
+    fetch(`/api/father/invite-link/${token}`)
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
         if (res.status === 410 || data.code === "EXPIRED") {
@@ -353,7 +353,7 @@ export default function PublicRegisterClient({ token }: { token: string }) {
               </h1>
               <p className="text-sm text-slate-600 leading-relaxed">
                 {father.fatherName} መረጃዎን ተቀብለዋል።
-                ቅዱሱ ቁልፍዎን (EOTC Key) አባትዎ ይልኩልዎታል።
+                የመግቢያ ቁልፍዎትን አባትዎ ይልክልዎታል።
                 ሲደርስዎ መተግበሪያውን ጭነው ይግቡ።
               </p>
               <p className="text-xs text-amber-700 font-bold mt-2">
@@ -486,6 +486,28 @@ export default function PublicRegisterClient({ token }: { token: string }) {
           </div>
         </div>
       )}
+
+      {/* sanctuary-input style — defined here because this page does not
+          inherit the RegisterChildForm wrapper that injects it globally */}
+      <style>{`
+        .sanctuary-input {
+          width: 100%;
+          padding: 0.8rem 1rem !important;
+          background: #f8fafc;
+          border: 1px solid #e2e8f0;
+          border-radius: 12px;
+          font-size: 11px !important;
+          font-weight: 700;
+          color: #1e293b;
+          transition: all 0.2s ease;
+        }
+        .sanctuary-input:focus {
+          background: #ffffff;
+          border-color: #fbbf24;
+          box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.1);
+          outline: none;
+        }
+      `}</style>
     </div>
   );
 }

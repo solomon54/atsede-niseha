@@ -66,7 +66,7 @@ export function InviteLinkButton() {
         <div>
           <p className="text-xs font-black text-slate-800">የምዝገባ ሊንክ</p>
           <p className="text-[9px] text-slate-400 uppercase tracking-wider">
-            ልጆቻቸው ራሳቸው እንዲመዘገቡ
+            ልጆችዎ ራሳቸውን እንዲመዘግቡ
           </p>
         </div>
       </div>
@@ -137,7 +137,8 @@ export function InviteLinkButton() {
 
           {/* Instruction */}
           <p className="text-[10px] text-slate-500 leading-relaxed border-t border-slate-100 pt-2">
-            ሊንኩን ለልጆቻቸው ይላኩ። ምዝገባ ሲጠናቀቅ ቁልፋቸውን ከዝርዝሩ ቀድተው በጥበቃ ያስተላልፉ።
+            ሊንኩን ለልጆችዎ ይላኩ። ሊንኩን ብቻውን (ሌላ ፅሁፍ ሳይታከልበት) ሲልኩ መልካም ይሰራል።
+            ምዝገባ ሲጠናቀቅ ቁልፋቸውን ከዝርዝሩ ቀድተው በጥበቃ ያስተላልፉ።
           </p>
         </div>
       )}
