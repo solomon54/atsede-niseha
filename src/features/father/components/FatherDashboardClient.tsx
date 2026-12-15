@@ -25,8 +25,9 @@ import { SanctuarySurface } from "@/shared/components/ui/sanctuary-surface";
 import { StudentRecord } from "@/shared/types/index";
 import { cn } from "@/shared/utils/utils";
 
-import { useChildren } from "../hooks/useChildren";
+import { InviteLinkButton } from "./InviteLinkButton";
 import { ChildrenDirectory } from "./ChildrenDirectory";
+import { useChildren } from "../hooks/useChildren";
 
 /**
  * Tabs — compact + readable
@@ -177,7 +178,8 @@ export default function FatherDashboardClient({
 
                 {/* REGISTER */}
                 {activeTab === "register" && (
-                  <div className="max-w-2xl mx-auto">
+                  <div className="max-w-2xl mx-auto space-y-4">
+                    <InviteLinkButton />
                     <RegisterChildForm
                       fatherId={fatherId}
                       fatherEotcId={fatherEotcId}
