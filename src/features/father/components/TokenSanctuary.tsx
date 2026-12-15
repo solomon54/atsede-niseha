@@ -15,6 +15,8 @@ interface TokenSanctuaryProps {
   fatherEotcId: string;
   currentToken: string;
   onRegenerate: () => void;
+  /** When true the token value is masked — used on the public registration page */
+  masked?: boolean;
 }
 
 /**
@@ -26,13 +28,11 @@ export function TokenSanctuary({
   fatherEotcId,
   currentToken,
   onRegenerate,
+  masked = false,
 }: TokenSanctuaryProps) {
-  /**
-   * Logic: The currentToken is formatted as "EOTC-[MIXED_HEX]".
-   * We extract the [MIXED_HEX] for high-contrast display.
-   */
   const tokenParts = currentToken?.split("-") || [];
   const mixedHex = tokenParts[1] || "############";
+  const displayHex = masked ? "●●●●●●●●●●●●" : mixedHex;
 
   /**
    * For visual clarity, we show the static prefix and the
@@ -51,10 +51,11 @@ export function TokenSanctuary({
 
         {/* The Interleaved Inter-generational Key */}
         <span className="text-amber-400 font-black tracking-[0.2em] drop-shadow-[0_0_8px_rgba(251,191,36,0.3)] break-all">
-          {mixedHex}
+          {displayHex}
         </span>
 
-        {/* Manual Regenerate Action: Triggers the mixing logic in RegisterChildForm */}
+        {/* Only show regenerate when not masked */}
+        {!masked && (
         <button
           title="Regenerate Token"
           type="button"
@@ -65,6 +66,7 @@ export function TokenSanctuary({
           className="ml-2 sm:ml-4 p-1.5 sm:p-2 text-amber-500 hover:text-amber-300 hover:rotate-180 transition-all duration-500 active:scale-75 shrink-0">
           <RefreshCw size={18} />
         </button>
+        )}
       </div>
 
       {/* Instructional Subtext */}

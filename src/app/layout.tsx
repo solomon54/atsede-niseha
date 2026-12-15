@@ -6,12 +6,7 @@ import "@/styles/themes.css";
 import type { Metadata } from "next";
 import { Inter, Noto_Sans_Ethiopic } from "next/font/google";
 
-import { CallProvider } from "@/features/calling/callProvider";
-import { CallRuntime } from "@/features/calling/components/CallRuntime";
-import { SanctuaryNavigation } from "@/shared/components/layout/SanctuaryNavigation";
-import { ImmersiveTransition } from "@/shared/components/ui/immersive-transition";
-import { SanctuaryBackground } from "@/shared/components/ui/sanctuary-background";
-
+import { AppShell } from "./app-shell";
 import { LegacySupport } from "./legacy-support";
 import { SWRegister } from "./sw-register";
 
@@ -63,27 +58,12 @@ export default function RootLayout({
         {/* Polyfills for Safari 15 / iPad mini 4 — must load first */}
         <LegacySupport />
 
-        {/* Service Worker registration */}
-        <SWRegister />
-
-        {/* Call state is app-level: one controller, one LiveKit room, one
-            set of global call surfaces across every page. */}
-        <CallProvider>
-          {/* Background visuals */}
-          <SanctuaryBackground />
-
-          {/* Main content wrapper */}
-          <ImmersiveTransition>
-            <main className="pt-0 md:pt-16 pb-20 md:pb-8 min-h-screen w-full">
-              {children}
-            </main>
-          </ImmersiveTransition>
-
-          {/* Navigation only appears after login */}
-          <SanctuaryNavigation />
-
-          <CallRuntime />
-        </CallProvider>
+        {/* AppShell handles all auth-dependent UI (nav, call, SW update cards).
+            It renders nothing on public routes like /register/* so those pages
+            never trigger authenticated API calls. */}
+        <AppShell>
+          {children}
+        </AppShell>
       </body>
     </html>
   );

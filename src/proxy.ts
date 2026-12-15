@@ -57,22 +57,19 @@ export const config = {
     "/settings/:path*",
     "/call/:path*",
     "/api/governor/:path*",
-    // /api/father/invite-link/[token] (GET) and /api/father/invite-link/notify
-    // are intentionally public — the invite link must work without a session.
-    // Exclude them from auth middleware. The POST /api/father/invite-link
-    // (create) still requires auth because it's a Father-only action.
-    "/api/father/register",
+    // Explicitly protected father API routes only.
+    // /api/father/invite-link/* and /api/father/register are intentionally
+    // excluded — they serve unauthenticated users (public invite link flow).
     "/api/father/check-duplicate",
     "/api/father/children/:path*",
     "/api/father/drafts/:path*",
+    "/api/father/invite-link/list",
     "/api/auth/session",
     "/api/auth/refresh",
     "/api/livekit/:path*",
     "/api/message/:path*",
     "/api/appointments/:path*",
     "/api/notifications/:path*",
-    // Upload is public for the self-registration flow (invite link).
-    // The route itself validates the file type and size.
   ],
 };
 

@@ -400,12 +400,13 @@ export default function PublicRegisterClient({ token }: { token: string }) {
       <div className="max-w-2xl mx-auto px-4 pt-6">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
 
-          {/* Token — read-only display, child doesn't need to know it */}
+          {/* Token — masked on public page, child doesn't need to see it */}
           <div className="px-1">
             <TokenSanctuary
               fatherEotcId={father.fatherEotcUid}
               currentToken={currentToken}
               onRegenerate={regenerateToken}
+              masked
             />
           </div>
 

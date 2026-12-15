@@ -10,13 +10,14 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 // Routes where the install/update cards must NOT appear.
-// These are unauthenticated pages — no session, no install prompt.
+// These are unauthenticated/public pages — no session, no install prompt.
 const UNAUTHENTICATED_PATHS = ["/", "/login", "/claim", "/unauthorized"];
 
 function isUnauthenticatedRoute(pathname: string): boolean {
   return (
     UNAUTHENTICATED_PATHS.includes(pathname) ||
     pathname.startsWith("/claim") ||
+    pathname.startsWith("/register") ||
     pathname.startsWith("/(auth)")
   );
 }
