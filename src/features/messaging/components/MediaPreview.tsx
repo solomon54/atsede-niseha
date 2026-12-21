@@ -75,12 +75,6 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
 
   if (!url) return null;
 
-  // Google Docs viewer as fallback for PDFs that can't be embedded directly
-  // Works for publicly accessible URLs (Cloudinary URLs are public by default)
-  const pdfViewerUrl = isPdf
-    ? `https://docs.google.com/viewer?url=${encodeURIComponent(url)}&embedded=true`
-    : null;
-
   return (
     <AnimatePresence>
       {isOpen && (
@@ -95,62 +89,31 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
           />
 
           {/* top bar */}
-          <div className="relative z-[210] shrink-0 border-b border-white/10 bg-black/70 backdrop-blur-sm">
-            <div className="flex items-center justify-between px-3 sm:px-4 py-3 gap-2">
+          <div className="relative z-[210] shrink-0 border-b border-white/10 bg-black/80 backdrop-blur-sm">
+            <div className="px-3 sm:px-4 py-3 flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-white text-xs sm:text-sm font-bold truncate">
                   {fileName}
                 </p>
                 <p className="text-white/50 text-[10px] truncate">ፋይል ቅድመ እይታ</p>
               </div>
-              {/* Desktop/tablet actions */}
-              <div className="hidden sm:flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  aria-label="Open in new tab"
-                  onClick={handleOpenInNewTab}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-white/10 hover:bg-white/20 text-white rounded-full text-xs font-bold transition-all"
-                  title="Open in new tab">
-                  <ExternalLink size={14} />
-                  <span>Open</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label="Download file"
-                  onClick={handleDownload}
-                  disabled={isDownloading}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-amber-500 hover:bg-amber-400 text-white rounded-full text-xs font-bold transition-all disabled:opacity-50"
-                  title="Download">
-                  {isDownloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                  <span>{isDownloading ? "Downloading…" : "Download"}</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label="Close preview"
-                  onClick={onClose}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-red-500 hover:bg-red-400 rounded-full text-white transition-all text-xs font-bold"
-                  title="Close">
-                  <X size={14} />
-                  <span>Close</span>
-                </button>
-              </div>
-              {/* Mobile close (always visible) */}
               <button
                 type="button"
                 aria-label="Close preview"
                 onClick={onClose}
-                className="sm:hidden inline-flex items-center justify-center w-9 h-9 rounded-full bg-red-500 text-white shrink-0"
-                title="Close">
-                <X size={18} />
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-red-500 hover:bg-red-400 text-white text-xs font-bold shrink-0"
+                title="Close"
+              >
+                <X size={15} />
+                <span className="hidden xs:inline sm:inline">Close</span>
               </button>
             </div>
-            {/* Mobile action row - always visible, no hidden labels */}
-            <div className="sm:hidden grid grid-cols-2 gap-2 px-3 pb-3">
+            <div className="px-3 sm:px-4 pb-3 flex flex-wrap gap-2">
               <button
                 type="button"
                 aria-label="Open in new tab"
                 onClick={handleOpenInNewTab}
-                className="inline-flex items-center justify-center gap-2 px-3 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-all"
+                className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all min-w-[96px]"
               >
                 <ExternalLink size={15} />
                 <span>Open</span>
@@ -160,10 +123,10 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
                 aria-label="Download file"
                 onClick={handleDownload}
                 disabled={isDownloading}
-                className="inline-flex items-center justify-center gap-2 px-3 py-2.5 bg-amber-500 hover:bg-amber-400 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold transition-all disabled:opacity-50 min-w-[110px]"
               >
                 {isDownloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-                <span>{isDownloading ? "..." : "Download"}</span>
+                <span>{isDownloading ? "Downloading…" : "Download"}</span>
               </button>
             </div>
           </div>
@@ -216,17 +179,18 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
               </div>
             )}
 
-            {/* PDF via Google Docs viewer — works cross-origin */}
-            {isPdf && pdfViewerUrl && (
-              <div className="w-full h-full flex flex-col gap-2">
-                <iframe
-                  src={pdfViewerUrl}
-                  title={fileName}
-                  className="w-full flex-1 rounded-xl bg-white preview-iframe"
-                  sandbox="allow-scripts allow-same-origin allow-popups"
-                />
-                <p className="text-white/30 text-[10px] text-center">
-                  Preview via Google Docs · Download for offline access
+            {/* PDF preview (direct URL; avoids Google viewer 400 failures) */}
+            {isPdf && (
+              <div className="w-full h-full flex flex-col gap-2 min-h-0">
+                <div className="w-full flex-1 min-h-[55vh] rounded-xl overflow-hidden bg-white">
+                  <iframe
+                    src={url}
+                    title={fileName}
+                    className="w-full h-full border-0"
+                  />
+                </div>
+                <p className="text-white/50 text-[10px] text-center">
+                  ቅድመ እይታ ካልታየ በዚህ መሣሪያ ላይ Open ወይም Download ይጠቀሙ።
                 </p>
               </div>
             )}
