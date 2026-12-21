@@ -84,7 +84,7 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[200] flex flex-col bg-black/95">
+        <div className="fixed inset-0 z-[200] flex flex-col bg-black/95 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
           {/* backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -95,48 +95,75 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
           />
 
           {/* top bar */}
-          <div className="relative z-[210] flex items-center justify-between
-            px-3 sm:px-4 py-3 shrink-0 border-b border-white/10 gap-3">
-            <p className="text-white/70 text-xs font-bold truncate min-w-0 flex-1">
-              {fileName}
-            </p>
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="relative z-[210] shrink-0 border-b border-white/10 bg-black/70 backdrop-blur-sm">
+            <div className="flex items-center justify-between px-3 sm:px-4 py-3 gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-white text-xs sm:text-sm font-bold truncate">
+                  {fileName}
+                </p>
+                <p className="text-white/50 text-[10px] truncate">ፋይል ቅድመ እይታ</p>
+              </div>
+              {/* Desktop/tablet actions */}
+              <div className="hidden sm:flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  aria-label="Open in new tab"
+                  onClick={handleOpenInNewTab}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-white/10 hover:bg-white/20 text-white rounded-full text-xs font-bold transition-all"
+                  title="Open in new tab">
+                  <ExternalLink size={14} />
+                  <span>Open</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Download file"
+                  onClick={handleDownload}
+                  disabled={isDownloading}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-amber-500 hover:bg-amber-400 text-white rounded-full text-xs font-bold transition-all disabled:opacity-50"
+                  title="Download">
+                  {isDownloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                  <span>{isDownloading ? "Downloading…" : "Download"}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close preview"
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-red-500 hover:bg-red-400 rounded-full text-white transition-all text-xs font-bold"
+                  title="Close">
+                  <X size={14} />
+                  <span>Close</span>
+                </button>
+              </div>
+              {/* Mobile close (always visible) */}
+              <button
+                type="button"
+                aria-label="Close preview"
+                onClick={onClose}
+                className="sm:hidden inline-flex items-center justify-center w-9 h-9 rounded-full bg-red-500 text-white shrink-0"
+                title="Close">
+                <X size={18} />
+              </button>
+            </div>
+            {/* Mobile action row - always visible, no hidden labels */}
+            <div className="sm:hidden grid grid-cols-2 gap-2 px-3 pb-3">
               <button
                 type="button"
                 aria-label="Open in new tab"
                 onClick={handleOpenInNewTab}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 bg-white/10
-                  hover:bg-white/20 text-white rounded-full text-xs font-bold
-                  transition-all"
-                title="Open in new tab">
-                <ExternalLink size={14} />
-                <span className="hidden sm:inline">Open</span>
+                className="inline-flex items-center justify-center gap-2 px-3 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-all"
+              >
+                <ExternalLink size={15} />
+                <span>Open</span>
               </button>
               <button
                 type="button"
                 aria-label="Download file"
                 onClick={handleDownload}
                 disabled={isDownloading}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 bg-white/10
-                  hover:bg-white/20 text-white rounded-full text-xs font-bold
-                  transition-all disabled:opacity-50"
-                title="Download">
-                {isDownloading
-                  ? <Loader2 size={14} className="animate-spin" />
-                  : <Download size={14} />}
-                <span className="hidden sm:inline">
-                  {isDownloading ? "Downloading…" : "Download"}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-label="Close preview"
-                onClick={onClose}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 bg-red-500/80 hover:bg-red-500
-                  rounded-full text-white transition-all text-xs font-bold"
-                title="Close">
-                <X size={15} />
-                <span className="hidden sm:inline">Close</span>
+                className="inline-flex items-center justify-center gap-2 px-3 py-2.5 bg-amber-500 hover:bg-amber-400 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50"
+              >
+                {isDownloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                <span>{isDownloading ? "..." : "Download"}</span>
               </button>
             </div>
           </div>

@@ -608,7 +608,7 @@ const MessageBubble: FC<MessageBubbleProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={(e) => {
@@ -616,22 +616,28 @@ const MessageBubble: FC<MessageBubbleProps> = ({
               window.open(url, "_blank", "noopener,noreferrer");
             }}
             title="Open in new tab"
-            className="p-1.5 rounded-full hover:bg-black/10 transition-colors"
+            aria-label="Open in new tab"
+            className={`inline-flex items-center justify-center w-8 h-8 rounded-full transition-colors ${
+              isOwn ? "bg-white/10 hover:bg-white/20 text-white" : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+            }`}
           >
-            <ExternalLink size={14} />
+            <ExternalLink size={15} />
           </button>
           <button
             type="button"
             onClick={handleDownload}
             title={isDownloaded ? "Downloaded" : "Download file"}
-            className="p-1.5 rounded-full hover:bg-black/10 transition-colors"
+            aria-label="Download file"
+            className={`inline-flex items-center justify-center w-8 h-8 rounded-full transition-colors ${
+              isOwn ? "bg-white/10 hover:bg-white/20 text-white" : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+            }`}
           >
             {downloading ? (
-              <Loader2 size={14} className="animate-spin text-amber-500" />
+              <Loader2 size={15} className="animate-spin text-amber-400" />
             ) : isDownloaded ? (
-              <Check size={14} className="text-emerald-500" />
+              <Check size={15} className="text-emerald-400" />
             ) : (
-              <Download size={14} />
+              <Download size={15} />
             )}
           </button>
         </div>
