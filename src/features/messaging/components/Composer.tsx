@@ -90,9 +90,11 @@ const Composer: FC<ComposerProps> = ({
     setError(null);
     setSelectedFile(file);
 
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
     if (file.type.startsWith("image/")) {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
       setPreviewUrl(URL.createObjectURL(file));
+    } else {
+      setPreviewUrl(null);
     }
   };
 

@@ -4,23 +4,14 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Download, ExternalLink, Loader2, X } from "lucide-react";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
-import { resolveFilename } from "./MessageBubble";
-
-function cloudinaryViewUrl(url: string): string {
-  // For Cloudinary delivery URLs, disable forced attachment for "open/view".
-  if (url.includes("/upload/")) return url.replace("/upload/", "/upload/fl_attachment:false/");
-  return url;
-}
-
-function cloudinaryDownloadUrl(url: string, filename?: string): string {
-  // For Cloudinary delivery URLs, force download with filename.
-  if (url.includes("/upload/")) {
-    const safe = (filename || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
-    return url.replace("/upload/", `/upload/fl_attachment:${safe}/`);
-  }
-  return url;
-}
+import {
+  downloadMediaFile,
+  getMediaViewUrl,
+  isPdfMedia,
+  resolveFilename,
+} from "../utils/mediaUrl";
 
 interface MediaPreviewProps {
   url: string | null;
@@ -43,7 +34,8 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
   const isImage = mimeType.startsWith("image/");
   const isVideo = mimeType.startsWith("video/");
   const isAudio = mimeType.startsWith("audio/");
-  const isPdf = mimeType === "application/pdf";
+  const isPdf = isPdfMedia(url, mimeType);
+  const displayName = url ? resolveFilename(url, mimeType, fileName) : fileName;
 
   // Pause video when closing
   useEffect(() => {
@@ -60,36 +52,32 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
     return () => window.removeEventListener("keydown", handle);
   }, [isOpen, onClose]);
 
-  const handleDownload = useCallback(() => {
+  const handleDownload = useCallback(async () => {
     if (!url || isDownloading) return;
     try {
       setIsDownloading(true);
-      const name = resolveFilename(url, mimeType, fileName);
-      const a = document.createElement("a");
-      a.href = cloudinaryDownloadUrl(url, name);
-      a.download = name;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      await downloadMediaFile(url, mimeType, fileName);
     } finally {
-      // native download starts async; clear spinner shortly
-      window.setTimeout(() => setIsDownloading(false), 900);
+      setIsDownloading(false);
     }
   }, [url, fileName, mimeType, isDownloading]);
 
   const handleOpenInNewTab = useCallback(() => {
     if (!url) return;
-    window.open(cloudinaryViewUrl(url), "_blank", "noopener,noreferrer");
+    window.open(getMediaViewUrl(url), "_blank", "noopener,noreferrer");
   }, [url]);
 
-  if (!url) return null;
+  if (!url || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[200] flex flex-col bg-black/95 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Preview ${displayName}`}
+          className="fixed inset-0 z-[200] flex flex-col bg-black/95 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+        >
           {/* backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -100,11 +88,11 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
           />
 
           {/* top bar */}
-          <div className="relative z-[210] shrink-0 border-b border-white/10 bg-black/80 backdrop-blur-sm">
-            <div className="px-3 sm:px-4 py-3 flex items-start justify-between gap-3">
+          <div className="relative z-[210] shrink-0 border-b border-white/10 bg-black/85 backdrop-blur-sm">
+            <div className="px-3 sm:px-4 py-3 flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-white text-xs sm:text-sm font-bold truncate">
-                  {fileName}
+                  {displayName}
                 </p>
                 <p className="text-white/50 text-[10px] truncate">ፋይል ቅድመ እይታ</p>
               </div>
@@ -112,11 +100,11 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
                 type="button"
                 aria-label="Close preview"
                 onClick={onClose}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-red-500 hover:bg-red-400 text-white text-xs font-bold shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-red-600 hover:bg-red-500 active:scale-95 text-white text-xs font-bold shrink-0 shadow-md transition-all"
                 title="Close"
               >
-                <X size={15} />
-                <span className="hidden xs:inline sm:inline">Close</span>
+                <X size={16} />
+                <span>Close</span>
               </button>
             </div>
             <div className="px-3 sm:px-4 pb-3 flex flex-wrap gap-2">
@@ -124,7 +112,7 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
                 type="button"
                 aria-label="Open in new tab"
                 onClick={handleOpenInNewTab}
-                className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all min-w-[96px]"
+                className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all min-w-[96px]"
               >
                 <ExternalLink size={15} />
                 <span>Open</span>
@@ -132,26 +120,15 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
               <button
                 type="button"
                 aria-label="Download file"
-                onClick={handleDownload}
+                onClick={() => void handleDownload()}
                 disabled={isDownloading}
-                className="inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold transition-all disabled:opacity-50 min-w-[110px]"
+                className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-white text-xs font-bold transition-all disabled:opacity-50 min-w-[110px]"
               >
                 {isDownloading ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
                 <span>{isDownloading ? "Downloading…" : "Download"}</span>
               </button>
             </div>
           </div>
-
-          {/* Floating close fallback (always visible) */}
-          <button
-            type="button"
-            aria-label="Close preview"
-            onClick={onClose}
-            className="sm:hidden absolute top-[calc(env(safe-area-inset-top)+0.75rem)] right-3 z-[220] inline-flex items-center justify-center w-10 h-10 rounded-full bg-black/70 border border-white/20 text-white shadow-lg"
-            title="Close"
-          >
-            <X size={20} />
-          </button>
 
           {/* content */}
           <motion.div
@@ -166,7 +143,7 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
             {isImage && (
               <img
                 src={url}
-                alt={fileName}
+                alt={displayName}
                 draggable={false}
                 className="max-w-full max-h-full object-contain rounded-xl
                   shadow-2xl select-none"
@@ -194,20 +171,20 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
                 </div>
                 <p className="text-white font-semibold text-sm text-center
                   truncate w-full">
-                  {fileName}
+                  {displayName}
                 </p>
                 {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
                 <audio src={url} controls autoPlay className="w-full" />
               </div>
             )}
 
-            {/* PDF preview (direct URL; avoids Google viewer 400 failures) */}
+            {/* PDF preview (direct URL; avoids raw transformation 400 failures) */}
             {isPdf && (
               <div className="w-full h-full flex flex-col gap-2 min-h-0">
                 <div className="w-full flex-1 min-h-[55vh] rounded-xl overflow-hidden bg-white">
                   <iframe
-                    src={cloudinaryViewUrl(url)}
-                    title={fileName}
+                    src={getMediaViewUrl(url)}
+                    title={displayName}
                     className="w-full h-full border-0"
                     loading="lazy"
                   />
@@ -220,26 +197,38 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
 
             {/* unsupported types */}
             {!isImage && !isVideo && !isAudio && !isPdf && (
-              <div className="flex flex-col items-center gap-4 p-10 bg-white/5
-                rounded-3xl border border-white/10 text-center max-w-xs">
+              <div className="flex flex-col items-center gap-4 p-8 sm:p-10 bg-white/5
+                rounded-3xl border border-white/10 text-center max-w-xs w-full">
                 <span className="text-5xl">📄</span>
-                <p className="text-white font-semibold text-sm">{fileName}</p>
-                <p className="text-white/40 text-xs">
-                  This file type cannot be previewed in the app.
+                <p className="text-white font-semibold text-sm break-all">{displayName}</p>
+                <p className="text-white/50 text-xs">
+                  This file type cannot be previewed inline.
                 </p>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  disabled={isDownloading}
-                  className="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white
-                    rounded-2xl font-bold text-sm transition-all disabled:opacity-50">
-                  {isDownloading ? "Downloading…" : "Download File"}
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2 w-full">
+                  <button
+                    type="button"
+                    onClick={handleOpenInNewTab}
+                    className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white
+                      rounded-2xl font-bold text-xs transition-all inline-flex items-center gap-1.5">
+                    <ExternalLink size={14} />
+                    <span>Open</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownload()}
+                    disabled={isDownloading}
+                    className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white
+                      rounded-2xl font-bold text-xs transition-all disabled:opacity-50 inline-flex items-center gap-1.5">
+                    {isDownloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                    <span>{isDownloading ? "Downloading…" : "Download"}</span>
+                  </button>
+                </div>
               </div>
             )}
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };

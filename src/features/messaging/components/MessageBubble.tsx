@@ -30,6 +30,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { useCall } from "@/features/calling/callProvider";
 import type { CallIdentity } from "@/features/calling/types";
@@ -40,62 +41,17 @@ import {
 import { formatEthiopianTimeShort } from "@/shared/utils/calendar/ethiopianCalendar";
 
 import { ChannelRole, Message } from "../types/messaging.types";
+import {
+  downloadMediaFile,
+  getMediaViewUrl,
+  isPdfMedia,
+  resolveFilename,
+} from "../utils/mediaUrl";
 import { MediaPreview } from "./MediaPreview";
 
 /* ─────────────────────────────────────────────
-   MIME → extension
+   FORMATTING HELPERS
 ───────────────────────────────────────────── */
-const MIME_EXT: Record<string, string> = {
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
-  "image/gif": ".gif",
-  "image/heic": ".heic",
-  "audio/mpeg": ".mp3",
-  "audio/mp3": ".mp3",
-  "audio/wav": ".wav",
-  "audio/ogg": ".ogg",
-  "audio/aac": ".aac",
-  "audio/m4a": ".m4a",
-  "audio/x-m4a": ".m4a",
-  "video/mp4": ".mp4",
-  "video/webm": ".webm",
-  "video/quicktime": ".mov",
-  "application/pdf": ".pdf",
-  "application/msword": ".doc",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
-  "application/vnd.ms-excel": ".xls",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
-  "application/vnd.ms-powerpoint": ".ppt",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
-  "text/plain": ".txt",
-};
-
-export function resolveFilename(url: string, mimeType?: string, originalName?: string): string {
-  if (originalName) {
-    if (/\.[a-zA-Z0-9]{2,5}$/.test(originalName)) return originalName;
-    return originalName + (MIME_EXT[mimeType ?? ""] ?? "");
-  }
-  const raw = url.split("/").pop()?.split("?")[0] ?? "file";
-  let decoded = decodeURIComponent(raw);
-  // Cloudinary public_ids are often "173...-name"; strip leading timestamp for readability.
-  decoded = decoded.replace(/^\d{10,16}[-_]/, "");
-  if (/\.[a-zA-Z0-9]{2,5}$/.test(decoded)) return decoded;
-  return decoded + (MIME_EXT[mimeType ?? ""] ?? "");
-}
-
-function cloudinaryViewUrl(url: string): string {
-  if (url.includes("/upload/")) return url.replace("/upload/", "/upload/fl_attachment:false/");
-  return url;
-}
-
-function cloudinaryDownloadUrl(url: string, filename?: string): string {
-  if (url.includes("/upload/")) {
-    const safe = (filename || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
-    return url.replace("/upload/", `/upload/fl_attachment:${safe}/`);
-  }
-  return url;
-}
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -245,6 +201,16 @@ const MessageBubble: FC<MessageBubbleProps> = ({
     return () => window.removeEventListener("scroll", handle, true);
   }, [showMenu]);
 
+  // Close in-app browser on Escape
+  useEffect(() => {
+    if (!inAppBrowserUrl) return;
+    const handle = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setInAppBrowserUrl(null);
+    };
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, [inAppBrowserUrl]);
+
   /* ── download with correct MIME + filename ── */
   const handleDownload = useCallback(
     async (e?: React.MouseEvent) => {
@@ -252,19 +218,15 @@ const MessageBubble: FC<MessageBubbleProps> = ({
       if (!message.media?.url || downloading) return;
       try {
         setDownloading(true);
-        const name = resolveFilename(message.media.url, message.media.mimeType, message.media.originalName);
-        const a = document.createElement("a");
-        a.href = cloudinaryDownloadUrl(message.media.url, name);
-        a.download = name;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        await downloadMediaFile(
+          message.media.url,
+          message.media.mimeType,
+          message.media.originalName
+        );
         setIsDownloaded(true);
       } catch {
         if (message.media?.url) {
-          window.open(cloudinaryViewUrl(message.media.url), "_blank", "noopener,noreferrer");
+          window.open(getMediaViewUrl(message.media.url), "_blank", "noopener,noreferrer");
         }
       } finally {
         window.setTimeout(() => setDownloading(false), 700);
@@ -504,7 +466,7 @@ const MessageBubble: FC<MessageBubbleProps> = ({
     const isImage = message.type === "IMAGE" || mimeType.startsWith("image/");
     const isVideo = message.type === "VIDEO" || mimeType.startsWith("video/");
     const isAudio = message.type === "AUDIO" || mimeType.startsWith("audio/");
-    const isPdf = mimeType === "application/pdf" || url.toLowerCase().endsWith(".pdf");
+    const isPdf = isPdfMedia(url, mimeType);
     const filename = resolveFilename(url, mimeType, message.media.originalName);
 
     if (isSending || isQueued) {
@@ -599,16 +561,15 @@ const MessageBubble: FC<MessageBubbleProps> = ({
         <div
           role="button"
           tabIndex={0}
-          onClick={() => (isPdf ? setIsPreviewOpen(true) : handleDownload())}
+          onClick={() => setIsPreviewOpen(true)}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              if (isPdf) setIsPreviewOpen(true);
-              else void handleDownload();
+              setIsPreviewOpen(true);
             }
           }}
           className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer hover:opacity-85 transition-opacity"
-          title={isPdf ? "Preview PDF" : "Download file"}
+          title={isPdf ? "Preview PDF" : "Preview file"}
         >
           <div className="w-9 h-9 rounded-lg bg-amber-100 flex items-center justify-center shrink-0 text-amber-700">
             <FileText size={16} />
@@ -626,7 +587,7 @@ const MessageBubble: FC<MessageBubbleProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              window.open(cloudinaryViewUrl(url), "_blank", "noopener,noreferrer");
+              window.open(getMediaViewUrl(url), "_blank", "noopener,noreferrer");
             }}
             title="Open in new tab"
             aria-label="Open in new tab"
@@ -665,7 +626,11 @@ const MessageBubble: FC<MessageBubbleProps> = ({
     return (
       <div
         onClick={() => setInAppBrowserUrl(linkPreview.url)}
-        className="mx-2 mb-2 rounded-xl overflow-hidden border border-amber-500/20 bg-black/20 hover:bg-black/30 cursor-pointer transition-all"
+        className={`mx-2 mb-2 rounded-xl overflow-hidden border cursor-pointer transition-all ${
+          isOwn
+            ? "border-amber-500/20 bg-black/20 hover:bg-black/30"
+            : "border-slate-200 bg-slate-50 hover:bg-slate-100"
+        }`}
       >
         {linkPreview.image && (
           <img
@@ -675,15 +640,27 @@ const MessageBubble: FC<MessageBubbleProps> = ({
           />
         )}
         <div className="p-2.5">
-          <div className="flex items-center gap-1.5 text-[9px] font-bold text-amber-400 uppercase tracking-wider mb-1">
+          <div
+            className={`flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider mb-1 ${
+              isOwn ? "text-amber-400" : "text-amber-700"
+            }`}
+          >
             <Globe size={10} />
             <span>{linkPreview.domain}</span>
           </div>
-          <p className="text-xs font-bold leading-tight truncate text-white">
+          <p
+            className={`text-xs font-bold leading-tight truncate ${
+              isOwn ? "text-white" : "text-slate-900"
+            }`}
+          >
             {linkPreview.title}
           </p>
           {linkPreview.description && (
-            <p className="text-[10px] text-slate-300 opacity-80 line-clamp-1 mt-0.5">
+            <p
+              className={`text-[10px] opacity-80 line-clamp-1 mt-0.5 ${
+                isOwn ? "text-slate-300" : "text-slate-600"
+              }`}
+            >
               {linkPreview.description}
             </p>
           )}
@@ -892,46 +869,54 @@ const MessageBubble: FC<MessageBubbleProps> = ({
       />
 
       {/* In-App Browser Sheet Modal for safe Link Viewing */}
-      {inAppBrowserUrl && (
-        <div className="fixed inset-0 z-[300] flex flex-col bg-slate-950/95 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 border-b border-white/10 bg-slate-900/90 text-white">
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <Lock size={13} className="text-emerald-400 shrink-0" />
-              <span className="text-xs font-bold truncate text-slate-200">
-                {inAppBrowserUrl}
-              </span>
+      {inAppBrowserUrl &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="In-app browser"
+            className="fixed inset-0 z-[300] flex flex-col bg-slate-950/95 backdrop-blur-md animate-in fade-in duration-200 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+          >
+            <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 border-b border-white/10 bg-slate-900/90 text-white">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <Lock size={13} className="text-emerald-400 shrink-0" />
+                <span className="text-xs font-bold truncate text-slate-200">
+                  {inAppBrowserUrl}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => window.open(inAppBrowserUrl, "_blank", "noopener,noreferrer")}
+                  className="flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors"
+                  title="Open in new tab"
+                >
+                  <ExternalLink size={14} />
+                  <span className="hidden sm:inline">Open</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInAppBrowserUrl(null)}
+                  className="flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-colors"
+                  title="Close"
+                >
+                  <X size={15} />
+                  <span>Close</span>
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => window.open(inAppBrowserUrl, "_blank", "noopener,noreferrer")}
-                className="flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors"
-                title="Open in new tab"
-              >
-                <ExternalLink size={14} />
-                <span className="hidden sm:inline">Open</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setInAppBrowserUrl(null)}
-                className="flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-red-500/80 hover:bg-red-500 text-white text-xs font-bold transition-colors"
-                title="Close"
-              >
-                <X size={15} />
-                <span className="hidden sm:inline">Close</span>
-              </button>
+            <div className="flex-1 w-full bg-white">
+              <iframe
+                src={inAppBrowserUrl}
+                title="In-app browser"
+                sandbox="allow-same-origin allow-scripts allow-forms"
+                className="w-full h-full border-none"
+              />
             </div>
-          </div>
-          <div className="flex-1 w-full bg-white">
-            <iframe
-              src={inAppBrowserUrl}
-              title="In-app browser"
-              sandbox="allow-same-origin allow-scripts allow-forms"
-              className="w-full h-full border-none"
-            />
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 };
