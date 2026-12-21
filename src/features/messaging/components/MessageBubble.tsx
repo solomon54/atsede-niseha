@@ -77,8 +77,24 @@ export function resolveFilename(url: string, mimeType?: string, originalName?: s
     return originalName + (MIME_EXT[mimeType ?? ""] ?? "");
   }
   const raw = url.split("/").pop()?.split("?")[0] ?? "file";
-  if (/\.[a-zA-Z0-9]{2,5}$/.test(raw)) return raw;
-  return raw + (MIME_EXT[mimeType ?? ""] ?? "");
+  let decoded = decodeURIComponent(raw);
+  // Cloudinary public_ids are often "173...-name"; strip leading timestamp for readability.
+  decoded = decoded.replace(/^\d{10,16}[-_]/, "");
+  if (/\.[a-zA-Z0-9]{2,5}$/.test(decoded)) return decoded;
+  return decoded + (MIME_EXT[mimeType ?? ""] ?? "");
+}
+
+function cloudinaryViewUrl(url: string): string {
+  if (url.includes("/upload/")) return url.replace("/upload/", "/upload/fl_attachment:false/");
+  return url;
+}
+
+function cloudinaryDownloadUrl(url: string, filename?: string): string {
+  if (url.includes("/upload/")) {
+    const safe = (filename || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
+    return url.replace("/upload/", `/upload/fl_attachment:${safe}/`);
+  }
+  return url;
 }
 
 function formatSize(bytes: number): string {
@@ -236,25 +252,22 @@ const MessageBubble: FC<MessageBubbleProps> = ({
       if (!message.media?.url || downloading) return;
       try {
         setDownloading(true);
-        const res = await fetch(message.media.url);
-        const blob = await res.blob();
-        const mime = message.media.mimeType || blob.type || "application/octet-stream";
-        const typedBlob = new Blob([blob], { type: mime });
-        const blobUrl = URL.createObjectURL(typedBlob);
+        const name = resolveFilename(message.media.url, message.media.mimeType, message.media.originalName);
         const a = document.createElement("a");
-        a.href = blobUrl;
-        a.download = resolveFilename(message.media.url, mime, message.media.originalName);
+        a.href = cloudinaryDownloadUrl(message.media.url, name);
+        a.download = name;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL.revokeObjectURL(blobUrl);
         setIsDownloaded(true);
       } catch {
         if (message.media?.url) {
-          setIsPreviewOpen(true);
+          window.open(cloudinaryViewUrl(message.media.url), "_blank", "noopener,noreferrer");
         }
       } finally {
-        setDownloading(false);
+        window.setTimeout(() => setDownloading(false), 700);
       }
     },
     [message.media, downloading]
@@ -613,7 +626,7 @@ const MessageBubble: FC<MessageBubbleProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              window.open(url, "_blank", "noopener,noreferrer");
+              window.open(cloudinaryViewUrl(url), "_blank", "noopener,noreferrer");
             }}
             title="Open in new tab"
             aria-label="Open in new tab"

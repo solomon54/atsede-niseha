@@ -7,6 +7,21 @@ import { FC, useCallback, useEffect, useRef, useState } from "react";
 
 import { resolveFilename } from "./MessageBubble";
 
+function cloudinaryViewUrl(url: string): string {
+  // For Cloudinary delivery URLs, disable forced attachment for "open/view".
+  if (url.includes("/upload/")) return url.replace("/upload/", "/upload/fl_attachment:false/");
+  return url;
+}
+
+function cloudinaryDownloadUrl(url: string, filename?: string): string {
+  // For Cloudinary delivery URLs, force download with filename.
+  if (url.includes("/upload/")) {
+    const safe = (filename || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
+    return url.replace("/upload/", `/upload/fl_attachment:${safe}/`);
+  }
+  return url;
+}
+
 interface MediaPreviewProps {
   url: string | null;
   isOpen: boolean;
@@ -45,32 +60,28 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
     return () => window.removeEventListener("keydown", handle);
   }, [isOpen, onClose]);
 
-  const handleDownload = useCallback(async () => {
+  const handleDownload = useCallback(() => {
     if (!url || isDownloading) return;
     try {
       setIsDownloading(true);
-      const res = await fetch(url);
-      const blob = await res.blob();
-      const finalMime = mimeType || blob.type || "application/octet-stream";
-      const typedBlob = new Blob([blob], { type: finalMime });
-      const blobUrl = URL.createObjectURL(typedBlob);
+      const name = resolveFilename(url, mimeType, fileName);
       const a = document.createElement("a");
-      a.href = blobUrl;
-      a.download = resolveFilename(fileName, finalMime);
+      a.href = cloudinaryDownloadUrl(url, name);
+      a.download = name;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(blobUrl);
-    } catch {
-      window.open(url, "_blank");
     } finally {
-      setIsDownloading(false);
+      // native download starts async; clear spinner shortly
+      window.setTimeout(() => setIsDownloading(false), 900);
     }
   }, [url, fileName, mimeType, isDownloading]);
 
   const handleOpenInNewTab = useCallback(() => {
     if (!url) return;
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(cloudinaryViewUrl(url), "_blank", "noopener,noreferrer");
   }, [url]);
 
   if (!url) return null;
@@ -131,6 +142,17 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
             </div>
           </div>
 
+          {/* Floating close fallback (always visible) */}
+          <button
+            type="button"
+            aria-label="Close preview"
+            onClick={onClose}
+            className="sm:hidden absolute top-[calc(env(safe-area-inset-top)+0.75rem)] right-3 z-[220] inline-flex items-center justify-center w-10 h-10 rounded-full bg-black/70 border border-white/20 text-white shadow-lg"
+            title="Close"
+          >
+            <X size={20} />
+          </button>
+
           {/* content */}
           <motion.div
             initial={{ scale: 0.96, opacity: 0 }}
@@ -184,9 +206,10 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
               <div className="w-full h-full flex flex-col gap-2 min-h-0">
                 <div className="w-full flex-1 min-h-[55vh] rounded-xl overflow-hidden bg-white">
                   <iframe
-                    src={url}
+                    src={cloudinaryViewUrl(url)}
                     title={fileName}
                     className="w-full h-full border-0"
+                    loading="lazy"
                   />
                 </div>
                 <p className="text-white/50 text-[10px] text-center">
