@@ -2,7 +2,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Download, Loader2, X } from "lucide-react";
+import { Download, ExternalLink, Loader2, X } from "lucide-react";
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 
 import { resolveFilename } from "./MessageBubble";
@@ -68,6 +68,11 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
     }
   }, [url, fileName, mimeType, isDownloading]);
 
+  const handleOpenInNewTab = useCallback(() => {
+    if (!url) return;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }, [url]);
+
   if (!url) return null;
 
   // Google Docs viewer as fallback for PDFs that can't be embedded directly
@@ -91,19 +96,31 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
 
           {/* top bar */}
           <div className="relative z-[210] flex items-center justify-between
-            px-4 py-3 shrink-0 border-b border-white/10">
-            <p className="text-white/60 text-xs font-bold truncate max-w-[60vw]">
+            px-3 sm:px-4 py-3 shrink-0 border-b border-white/10 gap-3">
+            <p className="text-white/70 text-xs font-bold truncate min-w-0 flex-1">
               {fileName}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                aria-label="Open in new tab"
+                onClick={handleOpenInNewTab}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 bg-white/10
+                  hover:bg-white/20 text-white rounded-full text-xs font-bold
+                  transition-all"
+                title="Open in new tab">
+                <ExternalLink size={14} />
+                <span className="hidden sm:inline">Open</span>
+              </button>
               <button
                 type="button"
                 aria-label="Download file"
                 onClick={handleDownload}
                 disabled={isDownloading}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 bg-white/10
                   hover:bg-white/20 text-white rounded-full text-xs font-bold
-                  transition-all disabled:opacity-50">
+                  transition-all disabled:opacity-50"
+                title="Download">
                 {isDownloading
                   ? <Loader2 size={14} className="animate-spin" />
                   : <Download size={14} />}
@@ -115,9 +132,11 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
                 type="button"
                 aria-label="Close preview"
                 onClick={onClose}
-                className="p-2 bg-white/10 hover:bg-white/20 rounded-full
-                  text-white transition-all">
-                <X size={18} />
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 bg-red-500/80 hover:bg-red-500
+                  rounded-full text-white transition-all text-xs font-bold"
+                title="Close">
+                <X size={15} />
+                <span className="hidden sm:inline">Close</span>
               </button>
             </div>
           </div>

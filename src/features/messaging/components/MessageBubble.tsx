@@ -587,7 +587,15 @@ const MessageBubble: FC<MessageBubbleProps> = ({
           role="button"
           tabIndex={0}
           onClick={() => (isPdf ? setIsPreviewOpen(true) : handleDownload())}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              if (isPdf) setIsPreviewOpen(true);
+              else void handleDownload();
+            }
+          }}
           className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer hover:opacity-85 transition-opacity"
+          title={isPdf ? "Preview PDF" : "Download file"}
         >
           <div className="w-9 h-9 rounded-lg bg-amber-100 flex items-center justify-center shrink-0 text-amber-700">
             <FileText size={16} />
@@ -600,21 +608,33 @@ const MessageBubble: FC<MessageBubbleProps> = ({
           </div>
         </div>
 
-        {/* Download State: Spinner if downloading, Checkmark if downloaded, Download icon if not */}
-        <button
-          type="button"
-          onClick={handleDownload}
-          title={isDownloaded ? "Downloaded" : "Download file"}
-          className="shrink-0 p-1.5 rounded-full hover:bg-black/10 transition-colors"
-        >
-          {downloading ? (
-            <Loader2 size={14} className="animate-spin text-amber-500" />
-          ) : isDownloaded ? (
-            <Check size={14} className="text-emerald-500" />
-          ) : (
-            <Download size={14} />
-          )}
-        </button>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.open(url, "_blank", "noopener,noreferrer");
+            }}
+            title="Open in new tab"
+            className="p-1.5 rounded-full hover:bg-black/10 transition-colors"
+          >
+            <ExternalLink size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={handleDownload}
+            title={isDownloaded ? "Downloaded" : "Download file"}
+            className="p-1.5 rounded-full hover:bg-black/10 transition-colors"
+          >
+            {downloading ? (
+              <Loader2 size={14} className="animate-spin text-amber-500" />
+            ) : isDownloaded ? (
+              <Check size={14} className="text-emerald-500" />
+            ) : (
+              <Download size={14} />
+            )}
+          </button>
+        </div>
       </div>
     );
   };
@@ -855,20 +875,33 @@ const MessageBubble: FC<MessageBubbleProps> = ({
       {/* In-App Browser Sheet Modal for safe Link Viewing */}
       {inAppBrowserUrl && (
         <div className="fixed inset-0 z-[300] flex flex-col bg-slate-950/95 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-slate-900/90 text-white">
-            <div className="flex items-center gap-2 min-w-0 pr-4">
+          <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 border-b border-white/10 bg-slate-900/90 text-white">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <Lock size={13} className="text-emerald-400 shrink-0" />
               <span className="text-xs font-bold truncate text-slate-200">
                 {inAppBrowserUrl}
               </span>
             </div>
-            <button
-              onClick={() => setInAppBrowserUrl(null)}
-              className="p-1.5 rounded-full hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
-              title="Close browser sheet"
-            >
-              <X size={18} />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => window.open(inAppBrowserUrl, "_blank", "noopener,noreferrer")}
+                className="flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors"
+                title="Open in new tab"
+              >
+                <ExternalLink size={14} />
+                <span className="hidden sm:inline">Open</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInAppBrowserUrl(null)}
+                className="flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-red-500/80 hover:bg-red-500 text-white text-xs font-bold transition-colors"
+                title="Close"
+              >
+                <X size={15} />
+                <span className="hidden sm:inline">Close</span>
+              </button>
+            </div>
           </div>
           <div className="flex-1 w-full bg-white">
             <iframe
