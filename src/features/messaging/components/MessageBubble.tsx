@@ -235,6 +235,38 @@ const MessageBubble: FC<MessageBubbleProps> = ({
     [message.media, downloading]
   );
 
+  const handleOpenInNewTab = useCallback(
+    async (e?: React.MouseEvent) => {
+      e?.stopPropagation();
+      const url = message.media?.url;
+      if (!url) return;
+      const mime = message.media?.mimeType || "";
+      const pdf = isPdfMedia(url, mime);
+      if (pdf) {
+        const win = window.open("about:blank", "_blank");
+        try {
+          const res = await fetch(getMediaViewUrl(url), { mode: "cors" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const blob = await res.blob();
+          const pdfBlob =
+            blob.type === "application/pdf"
+              ? blob
+              : new Blob([blob], { type: "application/pdf" });
+          const objectUrl = URL.createObjectURL(pdfBlob);
+          if (win) win.location.href = objectUrl;
+          else window.open(objectUrl, "_blank", "noopener,noreferrer");
+          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+        } catch {
+          if (win) win.close();
+          window.open(getMediaViewUrl(url), "_blank", "noopener,noreferrer");
+        }
+        return;
+      }
+      window.open(getMediaViewUrl(url), "_blank", "noopener,noreferrer");
+    },
+    [message.media]
+  );
+
   const toggleAudio = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!audioRef.current) return;
@@ -585,10 +617,7 @@ const MessageBubble: FC<MessageBubbleProps> = ({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              window.open(getMediaViewUrl(url), "_blank", "noopener,noreferrer");
-            }}
+            onClick={(e) => void handleOpenInNewTab(e)}
             title="Open in new tab"
             aria-label="Open in new tab"
             className={`inline-flex items-center justify-center w-8 h-8 rounded-full transition-colors ${

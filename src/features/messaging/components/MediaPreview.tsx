@@ -29,7 +29,12 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
   fileName = "sacred-media",
 }) => {
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isOpening, setIsOpening] = useState(false);
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const pdfObjectUrlRef = useRef<string | null>(null);
 
   const isImage = mimeType.startsWith("image/");
   const isVideo = mimeType.startsWith("video/");
@@ -52,6 +57,65 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
     return () => window.removeEventListener("keydown", handle);
   }, [isOpen, onClose]);
 
+  // For PDFs, fetch as a blob and render via object URL.
+  // This prevents Cloudinary/raw responses from triggering a download prompt
+  // or showing a blank iframe when Content-Disposition is attachment.
+  useEffect(() => {
+    if (!isOpen || !url || !isPdf) {
+      setPdfLoading(false);
+      setPdfError(null);
+      setPdfBlobUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      pdfObjectUrlRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    setPdfLoading(true);
+    setPdfError(null);
+    setPdfBlobUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    pdfObjectUrlRef.current = null;
+
+    (async () => {
+      try {
+        const res = await fetch(getMediaViewUrl(url), {
+          signal: controller.signal,
+          mode: "cors",
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const pdfBlob = blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
+        const objectUrl = URL.createObjectURL(pdfBlob);
+        if (cancelled) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        pdfObjectUrlRef.current = objectUrl;
+        setPdfBlobUrl(objectUrl);
+      } catch (err) {
+        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
+        setPdfError("PDF preview could not be loaded.");
+      } finally {
+        if (!cancelled) setPdfLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (pdfObjectUrlRef.current) {
+        URL.revokeObjectURL(pdfObjectUrlRef.current);
+        pdfObjectUrlRef.current = null;
+      }
+    };
+  }, [isOpen, url, isPdf]);
+
   const handleDownload = useCallback(async () => {
     if (!url || isDownloading) return;
     try {
@@ -62,10 +126,39 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
     }
   }, [url, fileName, mimeType, isDownloading]);
 
-  const handleOpenInNewTab = useCallback(() => {
-    if (!url) return;
+  const handleOpenInNewTab = useCallback(async () => {
+    if (!url || isOpening) return;
+    // For PDFs, open a blob URL so the browser renders it instead of downloading
+    // the raw Cloudinary URL (which may send Content-Disposition: attachment).
+    if (isPdf) {
+      if (pdfBlobUrl) {
+        window.open(pdfBlobUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+      const win = window.open("about:blank", "_blank");
+      try {
+        setIsOpening(true);
+        const res = await fetch(getMediaViewUrl(url), { mode: "cors" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const pdfBlob = blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
+        const objectUrl = URL.createObjectURL(pdfBlob);
+        if (win) {
+          win.location.href = objectUrl;
+        } else {
+          window.open(objectUrl, "_blank", "noopener,noreferrer");
+        }
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      } catch {
+        if (win) win.close();
+        window.open(getMediaViewUrl(url), "_blank", "noopener,noreferrer");
+      } finally {
+        setIsOpening(false);
+      }
+      return;
+    }
     window.open(getMediaViewUrl(url), "_blank", "noopener,noreferrer");
-  }, [url]);
+  }, [url, isPdf, pdfBlobUrl, isOpening]);
 
   if (!url || typeof document === "undefined") return null;
 
@@ -111,11 +204,12 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
               <button
                 type="button"
                 aria-label="Open in new tab"
-                onClick={handleOpenInNewTab}
-                className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all min-w-[96px]"
+                onClick={() => void handleOpenInNewTab()}
+                disabled={isOpening}
+                className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all min-w-[96px] disabled:opacity-50"
               >
-                <ExternalLink size={15} />
-                <span>Open</span>
+                {isOpening ? <Loader2 size={15} className="animate-spin" /> : <ExternalLink size={15} />}
+                <span>{isOpening ? "Opening…" : "Open"}</span>
               </button>
               <button
                 type="button"
@@ -178,16 +272,31 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
               </div>
             )}
 
-            {/* PDF preview (direct URL; avoids raw transformation 400 failures) */}
+            {/* PDF preview (blob URL prevents download prompt / blank iframe on raw Cloudinary URLs) */}
             {isPdf && (
               <div className="w-full h-full flex flex-col gap-2 min-h-0">
-                <div className="w-full flex-1 min-h-[55vh] rounded-xl overflow-hidden bg-white">
-                  <iframe
-                    src={getMediaViewUrl(url)}
-                    title={displayName}
-                    className="w-full h-full border-0"
-                    loading="lazy"
-                  />
+                <div className="w-full flex-1 min-h-[55vh] rounded-xl overflow-hidden bg-white relative">
+                  {pdfLoading && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white text-slate-500">
+                      <Loader2 size={28} className="animate-spin text-amber-500" />
+                      <p className="text-sm font-medium">PDF በመጫን ላይ…</p>
+                    </div>
+                  )}
+                  {!pdfLoading && pdfError && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white text-slate-600 p-6 text-center">
+                      <span className="text-4xl">📄</span>
+                      <p className="text-sm font-semibold">ቅድመ እይታ መክፈት አልተቻለም</p>
+                      <p className="text-xs text-slate-500">{pdfError}</p>
+                      <p className="text-xs text-slate-500">Open ወይም Download ይጠቀሙ።</p>
+                    </div>
+                  )}
+                  {!pdfLoading && !pdfError && pdfBlobUrl && (
+                    <iframe
+                      src={pdfBlobUrl}
+                      title={displayName}
+                      className="w-full h-full border-0"
+                    />
+                  )}
                 </div>
                 <p className="text-white/50 text-[10px] text-center">
                   ቅድመ እይታ ካልታየ በዚህ መሣሪያ ላይ Open ወይም Download ይጠቀሙ።
