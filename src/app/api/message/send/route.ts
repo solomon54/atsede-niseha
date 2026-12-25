@@ -178,7 +178,10 @@ export async function POST(req: NextRequest) {
       session.uid
     );
     if (recipients.length > 0) {
-      const senderName = await getDisplayName(session.uid);
+      const senderName =
+        session.role === "GOVERNOR"
+          ? "Solomon Tsehay"
+          : await getDisplayName(session.uid);
       const isEncryptedMessage = message.isEncrypted === true || body.isEncrypted === true;
 
       let pushBody = "አዲስ መልዕክት";
@@ -200,7 +203,12 @@ export async function POST(req: NextRequest) {
 
       let senderPhotoUrl: string | null = null;
       try {
-        const profileColl = session.role === "FATHER" ? "Fathers" : "Students";
+        const profileColl =
+          session.role === "FATHER"
+            ? "Fathers"
+            : session.role === "GOVERNOR"
+            ? "Governors"
+            : "Students";
         const profileSnap = await adminDb.collection(profileColl).doc(session.uid).get();
         senderPhotoUrl = profileSnap.data()?.photoUrl || null;
       } catch {}
@@ -220,7 +228,7 @@ export async function POST(req: NextRequest) {
 
     // 7. ASYNC BROADCAST (Non-Blocking)
     broadcastNewMessage(
-      { uid: session.uid, role: session.role as "FATHER" | "STUDENT" },
+      { uid: session.uid, role: session.role as "FATHER" | "STUDENT" | "GOVERNOR" },
       body.channelId,
       {
         ...message,
@@ -241,7 +249,7 @@ export async function POST(req: NextRequest) {
    DECOUPLED BROADCAST LOGIC
 ============================================================ */
 async function broadcastNewMessage(
-  session: { uid: string; role: "FATHER" | "STUDENT" },
+  session: { uid: string; role: "FATHER" | "STUDENT" | "GOVERNOR" },
   channelId: string,
   message: {
     id: string;
@@ -259,7 +267,12 @@ async function broadcastNewMessage(
     [key: string]: unknown;
   }
 ) {
-  const profileColl = session.role === "FATHER" ? "Fathers" : "Students";
+  const profileColl =
+    session.role === "FATHER"
+      ? "Fathers"
+      : session.role === "GOVERNOR"
+      ? "Governors"
+      : "Students";
   const profileSnap = await adminDb
     .collection(profileColl)
     .doc(session.uid)
@@ -267,10 +280,17 @@ async function broadcastNewMessage(
 
   const profileData = profileSnap.data();
 
+  const fallbackSenderName =
+    session.role === "GOVERNOR"
+      ? "Solomon Tsehay"
+      : session.role === "FATHER"
+      ? "መምህረ ንስሐ"
+      : "የቤተሰብ አባል";
+
   await pusherServer.trigger(`private-chat-${channelId}`, "new-message", {
     ...message,
-    senderName: profileData?.fullName || "የቤተሰብ አባል",
-    senderTitle: profileData?.title || profileData?.spiritualTitle || "",
+    senderName: profileData?.fullName || fallbackSenderName,
+    senderTitle: profileData?.title || profileData?.spiritualTitle || (session.role === "GOVERNOR" ? "System Administrator" : ""),
     senderPhoto: profileData?.photoUrl || null,
     senderRole: session.role,
     isDiacon: profileData?.isDiacon || false,

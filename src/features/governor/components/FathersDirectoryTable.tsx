@@ -118,11 +118,33 @@ export default function FathersDirectoryTable({ initialData }: Props) {
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right">
-                    <button
-                      onClick={() => setSelectedFather(father)}
-                      className="text-[10px] font-black text-blue-600 uppercase hover:underline">
-                      ዝርዝር
-                    </button>
+                    <div className="flex items-center justify-end gap-3">
+                      <button
+                        onClick={async () => {
+                          try {
+                            const res = await fetch("/api/message/direct-admin", {
+                              method: "POST",
+                              credentials: "include",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ fatherEotcUid: father.eotcUid }),
+                            });
+                            const data = await res.json();
+                            if (!res.ok || !data?.channelId) throw new Error(data?.error || "Failed");
+                            window.location.href = `/messages?channelId=${encodeURIComponent(data.channelId)}`;
+                          } catch (e) {
+                            console.error("[direct-admin]", e);
+                            alert("መልዕክት መክፈት አልተቻለም። አባቱ አካውንቱን መግባቱን ያረጋግጡ።");
+                          }
+                        }}
+                        className="text-[10px] font-black text-amber-700 uppercase hover:underline">
+                        መልዕክት
+                      </button>
+                      <button
+                        onClick={() => setSelectedFather(father)}
+                        className="text-[10px] font-black text-blue-600 uppercase hover:underline">
+                        ዝርዝር
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

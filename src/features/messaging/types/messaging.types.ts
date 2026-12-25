@@ -29,7 +29,7 @@ export type FamilyID = string & { readonly __brand: "FamilyID" };
 
 export type ChannelType = "COMMON_HOUSE" | "DIRECT";
 
-export type ChannelRole = "FATHER" | "CHILD" | "READONLY";
+export type ChannelRole = "FATHER" | "CHILD" | "READONLY" | "GOVERNOR";
 
 /**
  * Strict metadata — extensible WITHOUT `any`

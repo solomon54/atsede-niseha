@@ -367,7 +367,7 @@ function OverviewContent({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             onClick={onNavigateDirectory}
             className="flex-1 sm:flex-none px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black rounded-xl transition-all font-ethiopic shadow-xs active:scale-95">
@@ -377,6 +377,26 @@ function OverviewContent({
             onClick={onNavigateRegister}
             className="flex-1 sm:flex-none px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white text-xs font-black rounded-xl transition-all font-ethiopic shadow-xs active:scale-95">
             + አዲስ መዝግብ
+          </button>
+          <button
+            onClick={async () => {
+              try {
+                const res = await fetch("/api/message/direct-admin", {
+                  method: "POST",
+                  credentials: "include",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({}),
+                });
+                const data = await res.json();
+                if (!res.ok || !data?.channelId) throw new Error(data?.error || "Failed");
+                window.location.href = `/messages?channelId=${encodeURIComponent(data.channelId)}`;
+              } catch (e) {
+                console.error("[direct-admin]", e);
+                alert("System Administrator ውይይት መክፈት አልተቻለም።");
+              }
+            }}
+            className="flex-1 sm:flex-none px-4 py-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-black rounded-xl transition-all shadow-xs active:scale-95">
+            System Administrator
           </button>
         </div>
       </div>

@@ -367,6 +367,18 @@ const MessagingClient: FC<MessagingClientProps> = ({
           JSON.stringify(data)
         );
 
+        // Deep-link support (?channelId=... or ?c=...)
+        const preferredChannelId =
+          typeof window !== "undefined"
+            ? (new URLSearchParams(window.location.search).get("channelId") ||
+                new URLSearchParams(window.location.search).get("c"))
+            : null;
+
+        if (preferredChannelId && data.some((c) => c.channel.id === preferredChannelId)) {
+          setActiveChannelId(preferredChannelId as ChannelID);
+          return;
+        }
+
         // Default to first channel
         if (data.length > 0) {
           setActiveChannelId((prev) => prev ?? data[0].channel.id);

@@ -90,7 +90,7 @@ export async function GET(): Promise<Response> {
 
     const uidChunks = chunkArray(uniqueUids, 30);
 
-    const [studentsChunkSnaps, fathersChunkSnaps] = await Promise.all([
+    const [studentsChunkSnaps, fathersChunkSnaps, governorsChunkSnaps] = await Promise.all([
       Promise.all(
         uidChunks.map((chunk) =>
           adminDb
@@ -103,6 +103,14 @@ export async function GET(): Promise<Response> {
         uidChunks.map((chunk) =>
           adminDb
             .collection(COLLECTIONS.FATHERS)
+            .where("uid", "in", chunk)
+            .get()
+        )
+      ),
+      Promise.all(
+        uidChunks.map((chunk) =>
+          adminDb
+            .collection("Governors")
             .where("uid", "in", chunk)
             .get()
         )
@@ -127,6 +135,17 @@ export async function GET(): Promise<Response> {
           fullName: data.fullName || data.secularName || "መምህረ ንስሐ",
           photoUrl: data.photoUrl,
           role: "FATHER",
+        });
+      });
+    });
+
+    governorsChunkSnaps.forEach((snap) => {
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        profileMap.set(data.uid, {
+          fullName: data.fullName || data.secularName || "Solomon Tsehay",
+          photoUrl: data.photoUrl,
+          role: "GOVERNOR",
         });
       });
     });
@@ -164,14 +183,21 @@ export async function GET(): Promise<Response> {
       const members: MemberDisplay[] = membersSnap.docs.map((d) => {
         const m = d.data() as ChannelMember;
         const profile = profileMap.get(m.userId);
+        const role = m.role ?? profile?.role ?? "CHILD";
+        const fallbackName =
+          role === "GOVERNOR"
+            ? "Solomon Tsehay"
+            : role === "FATHER"
+            ? "መምህረ ንስሐ"
+            : "የቤተሰብ አባል";
         return {
           id: d.id,
           channelId: m.channelId,
           userId: m.userId,
-          role: m.role ?? profile?.role ?? "CHILD",
+          role,
           isActive: m.isActive ?? true,
           joinedAt: m.joinedAt ?? 0,
-          fullName: profile?.fullName ?? "የቤተሰብ አባል",
+          fullName: profile?.fullName ?? fallbackName,
           photoUrl: profile?.photoUrl,
         };
       });
