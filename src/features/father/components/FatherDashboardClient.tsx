@@ -392,7 +392,8 @@ function OverviewContent({
                 window.location.href = `/messages?channelId=${encodeURIComponent(data.channelId)}`;
               } catch (e) {
                 console.error("[direct-admin]", e);
-                alert("System Administrator ውይይት መክፈት አልተቻለም።");
+                const msg = e instanceof Error ? e.message : "";
+                alert(`System Administrator ውይይት መክፈት አልተቻለም።${msg ? ` (${msg})` : ""}`);
               }
             }}
             className="flex-1 sm:flex-none px-4 py-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-black rounded-xl transition-all shadow-xs active:scale-95">

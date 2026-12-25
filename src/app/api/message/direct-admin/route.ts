@@ -72,21 +72,30 @@ export async function POST(req: Request): Promise<Response> {
       }
     } else if (session.role === "FATHER") {
       fatherUid = session.uid;
-      // Find active governor (system owner). Prefer explicitly requested? none.
-      const govSnap = await adminDb
+      // Find governor (system owner). Some deployments don't use isActive.
+      let govSnap = await adminDb
         .collection("Governors")
         .where("isActive", "==", true)
         .limit(2)
         .get();
       if (govSnap.empty) {
-        return NextResponse.json({ error: "No active administrator found" }, { status: 404 });
+        govSnap = await adminDb.collection("Governors").limit(2).get();
       }
-      // If multiple, prefer first active.
-      const govDoc = govSnap.docs[0];
-      const govData = govDoc.data() as { uid?: string };
-      governorUid = (govData.uid || govDoc.id || "").trim();
+      if (govSnap.empty) {
+        return NextResponse.json({ error: "No administrator account found" }, { status: 404 });
+      }
+      // Prefer a doc that has a uid (claimed account).
+      const govDoc =
+        govSnap.docs.find((d) => String((d.data() as any)?.uid || "").trim()) ||
+        govSnap.docs.find((d) => String((d.data() as any)?.authUid || "").trim()) ||
+        govSnap.docs[0];
+      const govData = govDoc.data() as { uid?: string; authUid?: string };
+      governorUid = String(govData.uid || govData.authUid || "").trim();
       if (!governorUid) {
-        return NextResponse.json({ error: "Administrator account is invalid" }, { status: 500 });
+        return NextResponse.json(
+          { error: "Administrator account is not claimed/linked yet (missing uid)" },
+          { status: 400 }
+        );
       }
     } else {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -165,6 +174,6 @@ export async function POST(req: Request): Promise<Response> {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     console.error("[direct-admin] Failed:", message);
-    return NextResponse.json({ error: "Failed to open direct channel" }, { status: 500 });
+    return NextResponse.json({ error: message || "Failed to open direct channel" }, { status: 500 });
   }
 }

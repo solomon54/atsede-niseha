@@ -133,7 +133,8 @@ export default function FathersDirectoryTable({ initialData }: Props) {
                             window.location.href = `/messages?channelId=${encodeURIComponent(data.channelId)}`;
                           } catch (e) {
                             console.error("[direct-admin]", e);
-                            alert("መልዕክት መክፈት አልተቻለም። አባቱ አካውንቱን መግባቱን ያረጋግጡ።");
+                            const msg = e instanceof Error ? e.message : "";
+                            alert(`መልዕክት መክፈት አልተቻለም።${msg ? ` (${msg})` : ""}`);
                           }
                         }}
                         className="text-[10px] font-black text-amber-700 uppercase hover:underline">
