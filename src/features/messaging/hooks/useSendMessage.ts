@@ -102,6 +102,8 @@ export function useSendMessage(senderId: UID) {
         const uploadRes = await fetch("/api/message/chat-media-upload", {
           method: "POST",
           body: formData,
+          credentials: "include",
+          cache: "no-store",
         });
 
         if (!uploadRes.ok) {
@@ -156,6 +158,8 @@ export function useSendMessage(senderId: UID) {
           isEncrypted: options.isEncrypted,
           encryption: envelope,
         }),
+        credentials: "include",
+        cache: "no-store",
       });
 
       if (!response.ok) {

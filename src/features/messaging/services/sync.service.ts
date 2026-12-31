@@ -115,6 +115,8 @@ export const syncService = {
             const uploadRes = await fetch("/api/message/chat-media-upload", {
               method: "POST",
               body: formData,
+              credentials: "include",
+              cache: "no-store",
             });
 
             if (!uploadRes.ok) {

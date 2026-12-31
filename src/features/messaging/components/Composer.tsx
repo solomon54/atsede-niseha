@@ -164,7 +164,12 @@ const Composer: FC<ComposerProps> = ({
       });
     } catch (err: unknown) {
       setValue(textToSend);
-      setError("Failed to transmit. Try again.");
+      console.error("[Composer send] upload/handshake failed:", err);
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to transmit. Try again."
+      );
     }
   };
 
