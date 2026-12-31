@@ -8,9 +8,10 @@ import { createPortal } from "react-dom";
 
 import {
   downloadMediaFile,
-  getMediaViewUrl,
+  getCachedMediaBlobUrl,
   isPdfMedia,
   resolveFilename,
+  safeOpenInNewTab,
 } from "../utils/mediaUrl";
 
 interface MediaPreviewProps {
@@ -33,8 +34,8 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const pdfObjectUrlRef = useRef<string | null>(null);
 
   const isImage = mimeType.startsWith("image/");
   const isVideo = mimeType.startsWith("video/");
@@ -57,50 +58,28 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
     return () => window.removeEventListener("keydown", handle);
   }, [isOpen, onClose]);
 
-  // For PDFs, fetch as a blob and render via object URL.
-  // This prevents Cloudinary/raw responses from triggering a download prompt
-  // or showing a blank iframe when Content-Disposition is attachment.
+  // For PDFs, render via a cached blob URL (application/pdf).
+  // Never revoke the blob URL on close — revoking while an iframe or new tab
+  // is still loading caused `net::ERR_FILE_NOT_FOUND`.
   useEffect(() => {
+    setOpenError(null);
     if (!isOpen || !url || !isPdf) {
+      setPdfBlobUrl(null);
       setPdfLoading(false);
       setPdfError(null);
-      setPdfBlobUrl((prev) => {
-        if (prev) URL.revokeObjectURL(prev);
-        return null;
-      });
-      pdfObjectUrlRef.current = null;
       return;
     }
 
     let cancelled = false;
-    const controller = new AbortController();
     setPdfLoading(true);
     setPdfError(null);
-    setPdfBlobUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
-    pdfObjectUrlRef.current = null;
 
     (async () => {
       try {
-        const res = await fetch(getMediaViewUrl(url), {
-          signal: controller.signal,
-          mode: "cors",
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const blob = await res.blob();
-        const pdfBlob = blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
-        const objectUrl = URL.createObjectURL(pdfBlob);
-        if (cancelled) {
-          URL.revokeObjectURL(objectUrl);
-          return;
-        }
-        pdfObjectUrlRef.current = objectUrl;
-        setPdfBlobUrl(objectUrl);
-      } catch (err) {
-        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
-        setPdfError("PDF preview could not be loaded.");
+        const objectUrl = await getCachedMediaBlobUrl(url, "application/pdf");
+        if (!cancelled) setPdfBlobUrl(objectUrl);
+      } catch {
+        if (!cancelled) setPdfError("PDF preview could not be loaded.");
       } finally {
         if (!cancelled) setPdfLoading(false);
       }
@@ -108,16 +87,12 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
 
     return () => {
       cancelled = true;
-      controller.abort();
-      if (pdfObjectUrlRef.current) {
-        URL.revokeObjectURL(pdfObjectUrlRef.current);
-        pdfObjectUrlRef.current = null;
-      }
     };
   }, [isOpen, url, isPdf]);
 
   const handleDownload = useCallback(async () => {
     if (!url || isDownloading) return;
+    setOpenError(null);
     try {
       setIsDownloading(true);
       await downloadMediaFile(url, mimeType, fileName);
@@ -128,36 +103,22 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
 
   const handleOpenInNewTab = useCallback(async () => {
     if (!url || isOpening) return;
-    // For PDFs, open a blob URL so the browser renders it instead of downloading
-    // the raw Cloudinary URL (which may send Content-Disposition: attachment).
-    if (isPdf) {
-      if (pdfBlobUrl) {
-        window.open(pdfBlobUrl, "_blank", "noopener,noreferrer");
-        return;
+    setOpenError(null);
+    try {
+      setIsOpening(true);
+      const targetUrl = isPdf
+        ? pdfBlobUrl || (await getCachedMediaBlobUrl(url, "application/pdf"))
+        : url;
+      if (!safeOpenInNewTab(targetUrl)) {
+        setOpenError("Could not open in a new tab. Use Download instead.");
       }
-      const win = window.open("about:blank", "_blank");
-      try {
-        setIsOpening(true);
-        const res = await fetch(getMediaViewUrl(url), { mode: "cors" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const blob = await res.blob();
-        const pdfBlob = blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
-        const objectUrl = URL.createObjectURL(pdfBlob);
-        if (win) {
-          win.location.href = objectUrl;
-        } else {
-          window.open(objectUrl, "_blank", "noopener,noreferrer");
-        }
-        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-      } catch {
-        if (win) win.close();
-        window.open(getMediaViewUrl(url), "_blank", "noopener,noreferrer");
-      } finally {
-        setIsOpening(false);
+    } catch {
+      if (!safeOpenInNewTab(url)) {
+        setOpenError("Could not open in a new tab. Use Download instead.");
       }
-      return;
+    } finally {
+      setIsOpening(false);
     }
-    window.open(getMediaViewUrl(url), "_blank", "noopener,noreferrer");
   }, [url, isPdf, pdfBlobUrl, isOpening]);
 
   if (!url || typeof document === "undefined") return null;
@@ -298,6 +259,11 @@ export const MediaPreview: FC<MediaPreviewProps> = ({
                     />
                   )}
                 </div>
+                {openError && (
+                  <p className="text-amber-300 text-[10px] text-center font-bold">
+                    {openError}
+                  </p>
+                )}
                 <p className="text-white/50 text-[10px] text-center">
                   ቅድመ እይታ ካልታየ በዚህ መሣሪያ ላይ Open ወይም Download ይጠቀሙ።
                 </p>

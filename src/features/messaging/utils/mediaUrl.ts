@@ -81,9 +81,78 @@ export function getMediaDownloadUrl(url: string, filename?: string): string {
 }
 
 /**
+ * Blob URLs are kept alive for the lifetime of the page.
+ * Revoking them while an iframe or new tab is still loading caused
+ * `net::ERR_FILE_NOT_FOUND` (especially for large PDFs / slow networks).
+ * The browser reclaims them automatically on navigation/unload.
+ */
+const blobUrlCache = new Map<string, string>();
+const inflightFetches = new Map<string, Promise<string>>();
+
+export async function getCachedMediaBlobUrl(
+  url: string,
+  mimeType?: string
+): Promise<string> {
+  const cached = blobUrlCache.get(url);
+  if (cached) return cached;
+
+  const inflight = inflightFetches.get(url);
+  if (inflight) return inflight;
+
+  const promise = (async () => {
+    const response = await fetch(url, { mode: "cors" });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const blob = await response.blob();
+    const typedBlob =
+      mimeType && blob.type !== mimeType
+        ? new Blob([blob], { type: mimeType })
+        : blob;
+    const objectUrl = URL.createObjectURL(typedBlob);
+    blobUrlCache.set(url, objectUrl);
+    return objectUrl;
+  })();
+
+  inflightFetches.set(url, promise);
+  try {
+    return await promise;
+  } finally {
+    inflightFetches.delete(url);
+  }
+}
+
+/**
+ * Opens a URL in a new tab in a way that works even when `window.open`
+ * is missing or stubbed out (e.g. in-app WebViews / custom browsers).
+ */
+export function safeOpenInNewTab(url: string): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return false;
+  }
+  try {
+    if (typeof window.open === "function") {
+      const opened = window.open(url, "_blank", "noopener,noreferrer");
+      if (opened) return true;
+    }
+    // Fallback for WebViews where window.open is unavailable or blocked.
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Downloads a media file with the resolved filename.
- * Uses fetch -> Blob for cross-origin URLs (so `a.download` is honored even for `/raw/upload/` files),
- * falling back to a direct anchor download if fetch fails.
+ * Uses a cached blob URL (never revoked early) so large files on slow
+ * connections don't fail with `net::ERR_FILE_NOT_FOUND`.
  */
 export async function downloadMediaFile(
   url: string,
@@ -93,19 +162,14 @@ export async function downloadMediaFile(
   const name = resolveFilename(url, mimeType, originalName);
 
   try {
-    const response = await fetch(url, { mode: "cors" });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    const blob = await response.blob();
-    const blobUrl = URL.createObjectURL(blob);
+    const blobUrl = await getCachedMediaBlobUrl(url);
     const a = document.createElement("a");
     a.href = blobUrl;
     a.download = name;
+    a.rel = "noopener noreferrer";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
   } catch {
     const a = document.createElement("a");
     a.href = getMediaDownloadUrl(url, name);
@@ -117,4 +181,3 @@ export async function downloadMediaFile(
     document.body.removeChild(a);
   }
 }
-

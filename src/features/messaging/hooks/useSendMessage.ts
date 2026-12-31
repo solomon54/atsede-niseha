@@ -184,7 +184,9 @@ export function useSendMessage(senderId: UID) {
       // Handshake succeeded: remove operation from outbox
       await db.outbox.delete(`op_${clientMessageId}`);
 
-      if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+      // Only revoke the optimistic blob URL once replaced by the uploaded media URL.
+      // Revoking it while the message still renders the blob caused ERR_FILE_NOT_FOUND.
+      if (localPreviewUrl && finalMedia?.url) URL.revokeObjectURL(localPreviewUrl);
     } catch (error: unknown) {
       if (typeof window !== "undefined" && !navigator.onLine) {
         // Offline: preserve "sending" state in Dexie and outbox for automatic sync upon reconnection
