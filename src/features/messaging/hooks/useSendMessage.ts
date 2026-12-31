@@ -93,25 +93,47 @@ export function useSendMessage(senderId: UID) {
       let finalContent = options.content;
       let envelope = null;
 
-      // 2. RESILIENT MEDIA UPLOAD
+      // 2. MEDIA UPLOAD (server‑signed, server‑uploaded – avoids Vercel body limit & CORS)
       if (options.file) {
-        const formData = new FormData();
-        formData.append("file", options.file);
-        formData.append("channelId", options.channelId);
+        const form = new FormData();
+        form.append("file", options.file);
+        form.append("fileName", options.file.name);
+        form.append("mimeType", options.file.type || "application/octet-stream");
+        form.append("sizeBytes", String(options.file.size));
+        form.append("channelId", options.channelId);
 
-        const uploadRes = await fetch("/api/message/chat-media-upload", {
+        const uploadRes = await fetch("/api/message/chat-media-sign", {
           method: "POST",
-          body: formData,
+          body: form,
           credentials: "include",
           cache: "no-store",
         });
 
         if (!uploadRes.ok) {
-          throw new Error("ፋይሉን መጫን አልተቻለም። እባክዎ ኢንተርኔትዎን አረጋግጠው እንደገና ይሞክሩ።");
+          let uploadError =
+            "ፋይሉን መጫን አልተቻለም። እባክዎ ኢንተርኔትዎን አረጋግጠው እንደገና ይሞክሩ።";
+          try {
+            const errData = await uploadRes.json();
+            if (errData?.error) uploadError = errData.error;
+          } catch {}
+          throw new Error(uploadError);
         }
 
         const uploadData = await uploadRes.json();
-        finalMedia = uploadData.media;
+        finalMedia = {
+          url: uploadData.secure_url,
+          mimeType: options.file.type || "application/octet-stream",
+          originalName: options.file.name || "file",
+          sizeBytes: uploadData.bytes || options.file.size || fileSize,
+          width: uploadData.width ?? null,
+          height: uploadData.height ?? null,
+          durationSeconds:
+            typeof uploadData.duration === "number" ? uploadData.duration : null,
+          thumbnailUrl:
+            uploadData.resource_type === "video"
+              ? String(uploadData.secure_url || "").replace(/\.[^/.]+$/, ".jpg")
+              : uploadData.secure_url ?? null,
+        };
 
         // RECONCILIATION FIX: If server returns 0 or null size, force our local verified size
         if (
